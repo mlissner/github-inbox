@@ -1,0 +1,20 @@
+# Mostly here for marked and DOMPurify, which show other people's comments in the page.
+# When one of them changes, run "npm run vendor" on the pull request.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      page-libraries: { patterns: [marked, dompurify] }
+      tools: { patterns: ["*"], exclude-patterns: [marked, dompurify] }
+  - package-ecosystem: uv
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      tools: { patterns: ["*"] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ["*"] }
