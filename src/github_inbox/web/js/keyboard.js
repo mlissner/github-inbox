@@ -92,7 +92,7 @@ function step(by) {
   if (inRow) focusOn(`row:${id}`);
 }
 
-function escape() {
+function goBack() {
   if (popoverOpen()) return closePopover();
   if (state.menuOpen) {
     state.menuOpen = false;
@@ -116,7 +116,7 @@ export function setUpKeyboard() {
   addEventListener('keydown', (event) => {
     const target = /** @type {Element} */ (event.target);
     if (target.closest('dialog')) return;
-    if (event.key === 'Escape') return escape();
+    if (event.key === 'Escape') return goBack();
     const typing = target.closest('input:not([type=checkbox]), select, textarea');
     if (typing || event.ctrlKey || event.metaKey || event.altKey || popoverOpen())
       return;

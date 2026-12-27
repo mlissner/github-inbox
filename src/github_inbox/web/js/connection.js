@@ -85,7 +85,7 @@ export async function listen(onFirst) {
         console.error(error);
       const signedOut = error instanceof RequestError && error.signedOut;
       state.trouble = signedOut
-        ? 'This page is signed out. Run “github-inbox” in your terminal to open it again.'
+        ? 'This page isn’t signed in. Run “github-inbox” in your terminal, which opens it signed in.'
         : 'GitHub inbox has stopped. Start it again from your terminal with “github-inbox”, and this page will reconnect.';
       drawStatus();
       await pause(3000);

@@ -44,12 +44,12 @@ function folder([view, picture, label]) {
 function note(view) {
   if (view === 'inbox') {
     const unread = allThreads().filter((thread) => thread.unread).length;
-    return unread && `${unread} unread`;
+    return unread ? `${unread} unread` : '';
   }
   const inside = COUNTED.includes(view)
     ? allThreads().filter((thread) => thread.box === view).length
     : 0;
-  return inside && count(inside, 'thread');
+  return inside ? count(inside, 'thread') : '';
 }
 
 /** The repositories in the inbox, those with the most unread first. */

@@ -1,11 +1,13 @@
 /**
  * What you can do: move around, and change threads and rules.
  *
+ * @import {Action} from './marks.js'
  * @import {Box, Mark, Rules, Tab} from './types.js'
  */
 import { post } from './api.js';
 import { saveMarks, saveRules } from './connection.js';
 import { $ } from './dom.js';
+import { changeFor } from './marks.js';
 import { repoKey } from './rules.js';
 import { listed, PAGE_SIZE, redraw, rejudge, state, threadOf } from './state.js';
 import { iso, when } from './time.js';
@@ -62,8 +64,6 @@ export function closeThread() {
 
 /* ---------- changing threads ---------- */
 
-/** @typedef {'done' | 'read' | 'unread' | 'unsub' | 'resub' | 'wake' | 'back' | 'snooze'} Action */
-
 /** @type {Record<Action, string>} */
 const DID = {
   done: 'Marked done',
@@ -75,36 +75,6 @@ const DID = {
   back: 'Moved to the inbox',
   snooze: 'Snoozed until ',
 };
-
-/**
- * What an action changes about a thread. judge.js gives these their meaning.
- *
- * @param {Action} action
- * @param {Mark} mark
- * @param {string} now
- * @param {string} until For a snooze.
- * @returns {Mark}
- */
-export function changeFor(action, mark, now, until = '') {
-  switch (action) {
-    case 'done':
-      return { d: now, r: now, s: '', sa: '', n: 0 };
-    case 'read':
-      return { r: now, n: 0 };
-    case 'unread':
-      return { n: 1 };
-    case 'unsub':
-      return { x: now, r: now, s: '', sa: '', n: 0 };
-    case 'resub':
-      return { x: '' };
-    case 'snooze':
-      return { s: until, sa: now, r: now, x: '', n: 0 };
-    case 'wake': // a snooze that ends now
-      return { s: now, sa: mark.sa || now, n: 1 };
-    case 'back':
-      return { s: now, sa: now, n: 1 };
-  }
-}
 
 /**
  * Does something to threads, and offers to undo it.

@@ -11,9 +11,10 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[2] / "src"))
+from github_inbox.access import Access, make_ticket  # noqa: E402
 from github_inbox.engine import Engine  # noqa: E402
 from github_inbox.feed import now  # noqa: E402
-from github_inbox.server import HOST, make_server  # noqa: E402
+from github_inbox.server import make_server  # noqa: E402
 from github_inbox.store import Store  # noqa: E402
 
 
@@ -32,9 +33,10 @@ def main():
             *[("state", i, s) for i, s in start.get("threads", {}).items()],
         )
         engine = Engine(None, store)  # never started, so it asks GitHub nothing
-        server = make_server(engine, "secret", 0)
+        access = Access()
+        server = make_server(engine, access, 0)
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        say(address=f"http://{HOST}:{server.server_port}/?key=secret")
+        say(address=f"{server.origin}/#ticket={make_ticket(access.secret)}")
         for line in sys.stdin:
             change = json.loads(line)
             with engine.cv:

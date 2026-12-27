@@ -1,22 +1,46 @@
 /**
- * The local server. Every request the page makes goes through here.
+ * The local server. Every request the page makes goes through here, with the key that
+ * signs it in. access.py says why that isn't a cookie.
  *
  * @import {Update} from './types.js'
  */
 
-/** @param {string} path @param {RequestInit} [options] */
-async function request(path, options) {
-  const response = await fetch(`/api/${path}`, options);
-  if (!response.ok) throw new RequestError(response.status);
-  return response.json();
-}
+const KEY = 'github-inbox-key';
 
 export class RequestError extends Error {
   /** @param {number} status */
   constructor(status) {
     super(`The app answered ${status}`);
-    this.signedOut = status === 401 || status === 403;
+    this.signedOut = status === 403;
   }
+}
+
+/** The app opens the page with a ticket in its address, good for one key. */
+async function signIn() {
+  const ticket = new URLSearchParams(location.hash.slice(1)).get('ticket');
+  if (!ticket) return;
+  history.replaceState(null, '', location.pathname);
+  const response = await fetch('/api/session', {
+    method: 'POST',
+    body: JSON.stringify({ ticket }),
+  });
+  // a link that was used before must not sign out a page that is signed in
+  if (response.ok) localStorage.setItem(KEY, (await response.json()).key);
+}
+
+/** @type {Promise<void> | undefined} */
+let signedIn;
+
+/** @param {string} path @param {RequestInit} [options] */
+async function request(path, options = {}) {
+  signedIn ??= signIn().catch(() => {});
+  await signedIn;
+  // read each time: when the app starts again, the tab that it opens stores a new key
+  const key = localStorage.getItem(KEY) ?? '';
+  const headers = { ...options.headers, Authorization: `Bearer ${key}` };
+  const response = await fetch(`/api/${path}`, { ...options, headers });
+  if (!response.ok) throw new RequestError(response.status);
+  return response.json();
 }
 
 /** @param {string} path @param {object} [body] */

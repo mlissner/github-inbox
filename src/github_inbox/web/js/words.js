@@ -240,8 +240,11 @@ function names(events) {
 export function alsoHappened({ shown, lead, waiting, woke, early }) {
   /** @type {Record<string, ThreadEvent[]>} */
   const rest = {};
-  for (const { event } of shown)
-    if (event !== lead.event) (rest[event.k] ??= []).push(event);
+  for (const { event } of shown) {
+    if (event === lead.event) continue;
+    rest[event.k] ??= [];
+    rest[event.k].push(event);
+  }
   const out = [];
   if (early) out.push('back early from snooze');
   if (woke) out.push('back from snooze');

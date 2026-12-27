@@ -303,12 +303,12 @@ nav button small {
 nav button:hover {
   background: var(--panel);
 }
-nav [aria-current="true"] {
+nav [aria-current="page"] {
   background: var(--sel);
   color: var(--ink);
   font-weight: 600;
 }
-nav [aria-current="true"] small {
+nav [aria-current="page"] small {
   color: var(--ink);
 }
 main {
@@ -507,7 +507,7 @@ input[type="checkbox"] {
   box-shadow: 0 2px 10px #0006;
 }
 .row:hover .acts,
-.row:focus-within .acts {
+.row:has(:focus-visible) .acts {
   display: flex;
 }
 @media (hover: none) {

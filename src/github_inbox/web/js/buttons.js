@@ -1,7 +1,7 @@
 /**
  * The buttons that act on threads: in a row, above the list and above the details.
  *
- * @import {Action} from './actions.js'
+ * @import {Action} from './marks.js'
  * @import {IconName} from './icons.js'
  */
 import { act } from './actions.js';
