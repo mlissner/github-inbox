@@ -60,3 +60,17 @@ jobs:
       - name: No comments that hide type errors
         if: ${{ !cancelled() }}
         run: "! git grep -nE '@ts-(ignore|expect-error|nocheck)' -- '*.js' '*.mjs' ':!**/vendor/**'"
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:page
