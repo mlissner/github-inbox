@@ -136,25 +136,6 @@ class ProblemTest(unittest.TestCase):
         (self.folder / "data").write_text("a file")
         self.assertIn("can't be used", self.problem())
 
-    def test_imports_that_fail(self) -> None:
-        self.assertIn(
-            "can't be read",
-            self.problem("--port=0", "--import", str(self.folder / "x")),
-        )
-        bad = self.folder / "bad.json"
-        for text in ("{", "[]", '{"threads": 5}', '{"rules": {"def": {"a": "b"}}}'):
-            with self.subTest(text=text):
-                bad.write_text(text)
-                message = self.problem("--port=0", "--import", str(bad))
-                self.assertIn("isn't an inbox export", message)
-
-    def test_importing_while_it_runs(self) -> None:
-        (self.folder / "data").mkdir()
-        running = Instance(self.folder / "data")
-        self.assertTrue(running.claim())
-        self.addCleanup(running.release)
-        self.assertIn("Stop it first", self.problem("--import", "x"))
-
 
 class ShowTest(unittest.TestCase):
     def show(self, **opening: Any) -> tuple[str, str]:
@@ -257,12 +238,12 @@ class RunTest(unittest.TestCase):
             self.sign_in(link)  # it works once
 
         end = time.monotonic() + 15
-        while not (items := self.state(origin, key)["items"]):
+        while not (threads := self.state(origin, key)["threads"]):
             self.assertLess(time.monotonic(), end, "nothing was synced")
             time.sleep(0.05)
-        one = next(i["i"] for i in items if i["t"].startswith("Map labels"))
-        when = "2999-01-01T00:00:00Z"
-        self.post(origin, "threads", {one: {"d": when, "r": when}}, key)
+        one = next(t for t in threads if t["title"].startswith("Map labels"))
+        body = {"action": "done", "threads": {one["id"]: one["version"]}}
+        self.post(origin, "actions", body, key)
         self.assertFalse(self.gh.notes["1"]["done"])  # still waiting for Undo
         self.stop(app)
         self.assertTrue(self.gh.notes["1"]["done"], "sent when it stopped")

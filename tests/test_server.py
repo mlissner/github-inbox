@@ -151,7 +151,15 @@ class ServerTest(unittest.TestCase):
             headers = {"Origin": self.origin, **stranger}
             with self.subTest(headers=stranger):
                 self.assertEqual(self.status("GET", "/api/state", headers), 403)
-                for path in ("threads", "rules", "layout", "sync", "open", "nope"):
+                for path in (
+                    "actions",
+                    "undo",
+                    "rules",
+                    "layout",
+                    "sync",
+                    "refresh",
+                    "nope",
+                ):
                     self.assertEqual(
                         self.status("POST", f"/api/{path}", headers, "{}"), 403
                     )
@@ -215,9 +223,17 @@ class ServerTest(unittest.TestCase):
         answers = [self.ask("GET", path) for path in [*self.server.pages, "/api/state"]]
         answers += [
             self.ask("POST", f"/api/{path}", body='{"id": {}}')
-            for path in ("threads", "rules", "layout", "sync", "open", "nope")
+            for path in (
+                "actions",
+                "undo",
+                "rules",
+                "layout",
+                "sync",
+                "refresh",
+                "nope",
+            )
         ]
-        self.engine.gh.token = "expired"
+        self.engine.github.token = "expired"
         with mock.patch.object(self.engine, "view", side_effect=OSError(TOKEN)):
             with redirect_stderr(io.StringIO()):
                 answers.append(self.ask("GET", "/api/state"))
@@ -290,17 +306,19 @@ class ServerTest(unittest.TestCase):
             b"5",
             b"null",
             b"\xff",
-            b'{"nav": NaN}',
+            b'{"sidebar": NaN}',
             b"[" * 99999,
         ):
             with self.subTest(body=body[:20]):
                 self.assertEqual(self.status("POST", "/api/layout", body=body), 400)
-        for path, body in (
-            ("threads", {"nope": {"d": "2026-01-01T00:00:00Z"}}),
-            ("threads", {"nope": 5}),
-            ("rules", {"def": {"comment": "loud"}}),
-            ("open", {"thread": "x"}),
-        ):
+        nonsense: list[tuple[str, dict[str, object]]] = [
+            ("actions", {"action": "done", "threads": {"nope": "2026"}}),
+            ("actions", {"action": "done", "threads": 5}),
+            ("undo", {"undo": 5}),
+            ("rules", {"defaults": {"comment": "loud"}}),
+            ("refresh", {}),
+        ]
+        for path, body in nonsense:
             with self.subTest(path=path, body=body):
                 status, _, answer = self.ask(
                     "POST", f"/api/{path}", body=json.dumps(body)
@@ -310,7 +328,7 @@ class ServerTest(unittest.TestCase):
 
     def test_no_body_counts_as_empty(self) -> None:
         self.assertEqual(self.status("POST", "/api/sync", body=""), 200)
-        self.assertTrue(self.engine.sync_asked)
+        self.assertTrue(self.engine._sync_asked)
 
     def test_body_lengths(self) -> None:
         head = f"POST /api/sync HTTP/1.1\nHost: 127.0.0.1:{self.port}\n" + "".join(
