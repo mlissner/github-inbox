@@ -9,9 +9,8 @@
     "lib": ["es2023", "dom", "dom.iterable"],
     "module": "esnext",
     "moduleResolution": "bundler",
-    "types": ["node"],
-    "skipLibCheck": true
+    "types": ["node"]
   },
-  "include": ["src/github_inbox/web/**/*.js", "tests/**/*.js"],
-  "exclude": ["src/github_inbox/web/vendor"]
+  "include": ["src/github_inbox/web/**/*.js", "tests/**/*.js", "scripts"],
+  "exclude": ["src/github_inbox/web/vendor"] // copies of published libraries
 }

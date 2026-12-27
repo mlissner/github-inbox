@@ -15,11 +15,12 @@ GitHub's API
      │                        └── store.py   keeps everything in one SQLite file
      │
  server.py   serves the page and its small API, to this computer only
+     │       access.py decides who may use it
      │
  web/        the page: decides which items to show, where, and why
 ```
 
-`cli.py` starts all of this. Everything is in [`src/github_inbox`](../src/github_inbox).
+`cli.py` starts all of this, and `instance.py` makes sure that only one copy runs for each data folder. Everything is in [`src/github_inbox`](../src/github_inbox).
 
 The Python side reports what happened in each thread. The page decides what that means to you: which rule lets an event in, which section a thread belongs to, and how its row reads. A rule therefore takes effect at once, without asking GitHub again.
 
@@ -69,9 +70,17 @@ A change to the sync code must keep these, and the tests check them:
 The app holds text from private repositories and a login that can change them, so its local server is strict:
 
 - It listens on `127.0.0.1` only, so other computers can't connect.
-- It answers only a browser that was opened with the app's own key, which is stored in a file that only you can read.
-- It refuses requests with another `Host` header, which stops a website from reaching it through a domain name that points at your computer. Changes must also come from the page itself, by their `Origin` header.
+- It refuses requests with another `Host` header, which stops a website from reaching it through a domain name that points at your computer. It also refuses requests that another site's page sends, going by the `Origin` header.
+- All data needs a key, which the page gets by signing in. The page's own files don't, because they are public code.
 - The GitHub token stays in the Python program. The page never receives it.
+
+Signing in works like this. The launcher opens an address that ends in a ticket, and the page trades that ticket for the key, which it sends with every request. A ticket works once and for 10 minutes, because other users of the computer may see the address in the list of running programs. The key isn't a cookie, because browsers send a cookie to every local web server, whatever its port. The key and the secret behind the tickets are new each time the app starts.
+
+This has limits:
+
+- Another user of the computer who is quick enough could use the ticket before your browser does. Your page then says that it isn't signed in.
+- Programs that you run yourself can read the app's files and your `gh` login. The app can't protect you from those.
+- On Windows, the files are private because of the folder they are in. A folder set with `GITHUB_INBOX_DATA` gets no protection from the app.
 
 Comments are written by other people, so the page treats them as untrusted. DOMPurify cleans them, and a content security policy blocks scripts and any connection to other sites, apart from GitHub's avatar images. Images in comments are shown as links, because loading one would tell its host that you read the comment.
 

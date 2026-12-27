@@ -13,7 +13,7 @@ npm ci
 uv run github-inbox
 ```
 
-Node is only for checking and testing the page. The app itself uses Python's standard library, and the page is plain JavaScript with no build step: edit a file and reload. Please don't add dependencies that people who install the app would need.
+Node is only for checking and testing the page, which is plain JavaScript with no build step: edit a file and reload. People who install the app need only uv. Python packages are welcome where they make the app clearly better or simpler.
 
 To keep your own inbox out of the way while you work, use another data folder and port:
 
@@ -38,7 +38,7 @@ npm test
 
 CI runs all of these, and runs the Python tests on Linux, macOS and Windows.
 
-The page's types are written as JSDoc comments, which TypeScript checks without compiling anything.
+Type checks must pass everywhere, tests included, without exceptions: no comments that silence an error, and no looser settings for one file. In Python, such comments are switched off. The page's types are written as JSDoc comments, which TypeScript checks without compiling anything.
 
 ## Tests
 

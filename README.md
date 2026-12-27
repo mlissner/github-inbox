@@ -13,7 +13,7 @@ uv tool install https://github.com/mlissner/github-inbox/archive/refs/heads/main
 github-inbox
 ```
 
-The second command starts the app and opens it in your browser. Leave it running, and stop it with Ctrl+C. If it is already running, the command only opens the page.
+The second command starts the app and opens it in your browser. Leave it running, and stop it with Ctrl+C, which first sends your last changes to GitHub. If it is already running, the command only opens the page.
 
 To update, run the install command again with `--reinstall --refresh` added. To remove it, run `uv tool uninstall github-inbox` and delete [its data folder](#your-data).
 
@@ -23,9 +23,10 @@ Install from the zip file as shown. `uv tool install git+https://…` fails with
 
 | Option | What it does |
 | --- | --- |
-| `--port 9000` | Uses another port. The default is 8417 |
-| `--no-browser` | Prints the address and doesn't open the browser |
+| `--port 9000` | Uses another port. The default is 8417, and 0 picks a free one |
+| `--no-browser` | Prints a link and doesn't open the browser. The link works once, within 10 minutes |
 | `--import FILE` | Brings in snoozes, unsubscribes and rules exported from another inbox |
+| `--version` | Shows the version |
 
 ### Using a token instead of `gh`
 
@@ -87,14 +88,13 @@ Threads, rules and snoozes are kept on your computer, in a folder that only you 
 | Windows | `%LOCALAPPDATA%\github-inbox` |
 | Linux | `~/.local/share/github-inbox` |
 
-Set `GITHUB_INBOX_DATA` to use another folder. The data includes text from your private repositories. Your GitHub token isn't stored there and never reaches the page.
+Set `GITHUB_INBOX_DATA` to use another folder. On Windows, choose one that other people who use the computer can't open, because the app doesn't protect it itself. The data includes text from your private repositories. Your GitHub token isn't stored there and never reaches the page.
 
 ## If something goes wrong
 
-- **"There isn't a login yet"**: run `gh auth login`, then start the app again.
 - **"GitHub no longer accepts this login"**: run `gh auth login` in another terminal, then press Sync Now. The app doesn't need a restart.
-- **The browser says to start GitHub inbox from your terminal**: this browser isn't signed in to the app. Run `github-inbox` again, which opens a page that is.
-- **The port is used by another program**: choose another with `--port`.
+- **The page says it isn't signed in**: run `github-inbox` again, which opens a page that is. You need to do this for each browser, and in any page left open when the app restarts.
+- **"Port 8417 can't be used"**: another program has it. Choose another with `--port`.
 - **A row shows only a title and a reason**: GitHub gives no more than that for some kinds of notification, such as discussions, and for threads your login can't read. Open it on GitHub for the rest.
 
 For anything else, [open an issue](https://github.com/mlissner/github-inbox/issues). Please leave out text from private repositories.
