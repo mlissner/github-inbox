@@ -16,20 +16,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
-      - run: uv sync
-      # Each check runs even if the one before it failed, to show everything at once.
-      - run: uv run pyrefly check
-        if: ${{ !cancelled() }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: uv run pre-commit run --all-files --show-diff-on-failure
       - name: Pyrefly must report an error that a comment tries to hide
         if: ${{ !cancelled() }}
         run: |
           echo 'x: int = "a"  # type: ignore  # pyrefly: ignore' > tests/hidden_error.py
           uv run pyrefly check tests/hidden_error.py | grep bad-assignment
           rm tests/hidden_error.py
-      - run: uv run ruff check
-        if: ${{ !cancelled() }}
-      - run: uv run ruff format --check
-        if: ${{ !cancelled() }}
   app:
     strategy:
       fail-fast: false
@@ -55,22 +53,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npm run check
-        if: ${{ !cancelled() }}
-      - name: No comments that hide type errors
-        if: ${{ !cancelled() }}
-        run: "! git grep -nE '@ts-(ignore|expect-error|nocheck)' -- '*.js' '*.mjs' ':!**/vendor/**'"
-  browser:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:page

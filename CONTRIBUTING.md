@@ -10,6 +10,7 @@ You need [uv](https://docs.astral.sh/uv/getting-started/installation/), [Node](h
 git clone https://github.com/mlissner/github-inbox
 cd github-inbox
 npm ci
+uv run pre-commit install
 uv run github-inbox
 ```
 
@@ -25,18 +26,17 @@ This still uses your real GitHub login, so Done and Unsubscribe there are real t
 
 ## Check your change
 
-```
-uv run ruff format          # format the Python
-uv run ruff check           # find mistakes
-uv run pyrefly check        # check types
-uv run python -m unittest discover tests
+`uv run pre-commit install` needs running once. From then on, each commit formats the files in it and checks them for mistakes and type errors. If a commit stops because files were reformatted, add them and commit again.
 
-npm run format              # format the page
-npm run check               # find mistakes, check types
+To check everything at any time, and run the tests:
+
+```
+uv run pre-commit run --all-files
+uv run python -m unittest discover tests
 npm test
 ```
 
-CI runs all of these, and runs the Python tests on Linux, macOS and Windows.
+CI runs all of these, and runs the Python tests on Linux, macOS and Windows. The tools' versions come from `uv.lock` and `package-lock.json`, so they are the same everywhere. `uv run ruff format` and `npm run format` format the code without a commit.
 
 Type checks must pass everywhere, tests included, without exceptions: no comments that silence an error, and no looser settings for one file. In Python, such comments are switched off. The page's types are written as JSDoc comments, which TypeScript checks without compiling anything.
 

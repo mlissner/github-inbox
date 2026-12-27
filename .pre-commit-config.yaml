@@ -1,0 +1,47 @@
+# The checks for every commit. CI runs the same ones.
+# The tools come from uv.lock and package-lock.json, so each has one version everywhere.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: Find mistakes in the Python
+        entry: uv run ruff check --fix
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+      - id: ruff-format
+        name: Format the Python
+        entry: uv run ruff format
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+      - id: pyrefly
+        name: Check the Python's types
+        entry: uv run pyrefly check
+        language: system
+        files: \.pyi?$|^pyproject\.toml$
+        pass_filenames: false
+      - id: biome
+        name: Format the page and find mistakes in it
+        entry: npx --no -- biome check --write --no-errors-on-unmatched --files-ignore-unknown=true
+        language: system
+        types_or: [javascript, ts, css, html, json]
+        require_serial: true
+      - id: tsc
+        name: Check the page's types
+        entry: npx --no -- tsc
+        language: system
+        files: \.(js|mjs|ts)$|^(tsconfig|package-lock)\.json$
+        pass_filenames: false
+      - id: no-hidden-type-errors
+        name: No comments that hide type errors in the page
+        entry: '@ts-(ignore|expect-error|nocheck)'
+        language: pygrep
+        types_or: [javascript, ts]
+        exclude: /vendor/
+      - id: vendor
+        name: The libraries in the page match package.json
+        entry: node scripts/vendor.mjs --check
+        language: system
+        files: /vendor/|^package-lock\.json$
+        pass_filenames: false
