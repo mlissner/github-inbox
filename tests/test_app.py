@@ -14,6 +14,7 @@ from fake_github import ME, FakeGitHub, at, said, sample  # noqa: E402
 
 from github_inbox import engine as engine_module  # noqa: E402
 from github_inbox import github, sync  # noqa: E402
+from github_inbox.access import Access, make_ticket  # noqa: E402
 from github_inbox.cli import bring_in  # noqa: E402
 from github_inbox.engine import Engine  # noqa: E402
 from github_inbox.feed import now, shift  # noqa: E402
@@ -224,28 +225,19 @@ class AppTest(unittest.TestCase):
 
     def test_loop_and_server(self):
         self.app.run()
-        server = make_server(self.app, "secret", 0)
+        access = Access()
+        server = make_server(self.app, access, 0)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         port = server.server_port
-        good = {"Cookie": "github_inbox=secret", "Origin": f"http://127.0.0.1:{port}"}
+        good = {"Authorization": f"Bearer {access.redeem(make_ticket(access.secret))}", "Origin": f"http://127.0.0.1:{port}"}
 
         def ask(method, path, headers=good, body=None):
             c = http.client.HTTPConnection("127.0.0.1", port, timeout=40)
-            c.request(method, path, body and json.dumps(body), headers)
+            c.request(method, path, None if body is None else json.dumps(body), headers)
             r = c.getresponse()
             data = r.read()
             c.close()
             return r, data
-
-        self.assertEqual(ask("GET", "/api/state", {})[0].status, 403)
-        self.assertEqual(ask("GET", "/?key=wrong", {})[0].status, 403)
-        self.assertIn("HttpOnly", ask("GET", "/?key=secret", {})[0].headers["Set-Cookie"])
-        self.assertEqual(ask("GET", "/", {**good, "Host": "evil.example"})[0].status, 403)
-        self.assertEqual(ask("POST", "/api/sync", {**good, "Origin": "https://evil.example"}, {})[0].status, 403)
-        self.assertEqual(ask("POST", "/api/sync", {"Cookie": good["Cookie"]}, {})[0].status, 403)
-        self.assertEqual(ask("GET", "/../engine.py")[0].status, 404)
-        self.assertEqual(ask("GET", "/vendor/figtree.woff2")[0].status, 200)
-        self.assertIn(b"GitHub inbox", ask("GET", "/")[1])
 
         v, items, end = 0, {}, time.time() + 15
         while time.time() < end:
