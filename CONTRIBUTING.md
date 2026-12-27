@@ -28,7 +28,7 @@ This still uses your real GitHub login, so Done and Unsubscribe there are real t
 ```
 uv run ruff format          # format the Python
 uv run ruff check           # find mistakes
-uv run mypy                 # check types
+uv run pyrefly check        # check types
 uv run python -m unittest discover tests
 
 npm run format              # format the page

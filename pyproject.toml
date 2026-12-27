@@ -23,7 +23,7 @@ packages = ["src/github_inbox"]
 
 # Tools for working on the app. The app itself has no dependencies.
 [dependency-groups]
-dev = ["mypy>=2.5", "ruff>=0.17"]
+dev = ["pyrefly>=1.5", "ruff>=0.17"]
 
 [tool.ruff.lint]
 select = [
@@ -36,6 +36,11 @@ select = [
 ]
 ignore = ["RUF001"]  # the text people read uses curly quotes
 
-[tool.mypy]
-files = ["src"]
-strict = true
+[tool.pyrefly]
+project-includes = ["src"]
+preset = "strict"
+python-version = "3.11"
+
+[tool.pyrefly.errors]
+unannotated-return = "error"
+missing-override-decorator = "ignore"  # typing.override needs Python 3.12
