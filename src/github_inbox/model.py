@@ -1,0 +1,253 @@
+"""The data that the program keeps and hands to the page.
+
+Times are ISO strings in UTC, like 2026-12-27T21:00:00Z, so they compare as text. An
+empty string means "not set".
+"""
+
+import re
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Any, Literal, NotRequired, TypedDict
+
+ThreadKind = Literal["issue", "pull", "run", "release", "other"]
+Relation = Literal[
+    "author", "assignee", "reviewer", "reviewed", "commented", "mentioned"
+]
+Action = Literal[
+    "done", "read", "unread", "snooze", "return", "unsubscribe", "subscribe"
+]
+
+
+def iso(moment: datetime) -> str:
+    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def parse_time(text: str) -> datetime:
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def utc_now() -> str:
+    return iso(datetime.now(UTC))
+
+
+def shift(text: str, **delta: float) -> str:
+    return iso(parse_time(text) + timedelta(**delta))
+
+
+class CodeComment(TypedDict):
+    path: str
+    line: int | None
+    text: str
+    url: str
+    diff: str
+
+
+class Event(TypedDict):
+    """Something that happened in a thread."""
+
+    kind: str
+    actor: str
+    at: str
+    text: str
+    url: str
+    bot: bool
+    mentions_me: bool
+    team: str  # the team that was mentioned or asked to review
+    team_review: bool
+    code_comments: list[CodeComment]
+    code_comment_count: int
+    commit_count: int
+    context: (
+        bool  # an older comment, there to give context and never a reason to notify
+    )
+
+
+class Checks(TypedDict):
+    state: Literal["passing", "failing", "running"]
+    failed: list[str]
+
+
+class Pull(TypedDict):
+    """What only pull requests have."""
+
+    review_requested: bool
+    reviewers: list[str]
+    conflicts: bool
+    additions: int
+    deletions: int
+    files: int
+    checks: Checks | None
+
+
+class Thread(TypedDict):
+    """One row of the inbox: an issue, a pull request, or anything else."""
+
+    id: str
+    # The notification time these details cover. Actions name it to say what was seen.
+    version: str
+    loading: bool  # only the title and reason are known so far
+    repo: str
+    number: int | None
+    kind: ThreadKind
+    subject: str
+    title: str
+    url: str
+    state: str
+    author: str
+    description: str
+    created_at: str
+    updated_at: str
+    my_last_action_at: str
+    relations: list[Relation]
+    labels: list[str]
+    assignees: list[str]
+    comment_count: int
+    events: list[Event]
+    omitted_events: int
+    pull: Pull | None
+
+
+class State(TypedDict):
+    """What the page needs to know about where a thread belongs."""
+
+    done_until: str
+    read_until: str
+    snoozed_until: str
+    snoozed_at: str
+    returned_at: str
+    unsubscribed_at: str
+    keep_unread: bool
+
+
+class Rules(TypedDict):
+    defaults: dict[str, str]
+    repos: dict[str, dict[str, str]]
+
+
+class RulesPatch(TypedDict):
+    defaults: NotRequired[dict[str, str]]
+    repos: NotRequired[dict[str, dict[str, str]]]
+
+
+def make_event(kind: str, actor: str, at: str, text: str = "", url: str = "") -> Event:
+    return {
+        "kind": kind,
+        "actor": actor,
+        "at": at,
+        "text": text,
+        "url": url,
+        "bot": False,
+        "mentions_me": False,
+        "team": "",
+        "team_review": False,
+        "code_comments": [],
+        "code_comment_count": 0,
+        "commit_count": 0,
+        "context": False,
+    }
+
+
+def latest_event_at(thread: Thread) -> str:
+    return max((event["at"] for event in thread["events"]), default="")
+
+
+@dataclass(frozen=True)
+class Notification:
+    """One entry of GitHub's notification list."""
+
+    id: str
+    repo: str
+    subject: str  # GitHub's type for it, such as "PullRequest"
+    title: str
+    api_url: str
+    reason: str
+    updated_at: str
+    last_read_at: str
+    unread: bool
+    done: bool
+
+    @classmethod
+    def from_api(cls, raw: dict[str, Any], done: bool = False) -> "Notification":
+        return cls(
+            id=raw["id"],
+            repo=raw["repository"]["full_name"],
+            subject=raw["subject"]["type"],
+            title=raw["subject"]["title"],
+            api_url=raw["subject"].get("url") or "",
+            reason=raw["reason"],
+            updated_at=raw["updated_at"],
+            last_read_at=raw.get("last_read_at") or "",
+            unread=raw["unread"],
+            done=done,
+        )
+
+    @property
+    def number(self) -> int | None:
+        tail = self.api_url.rsplit("/", 1)[-1]
+        return (
+            int(tail)
+            if self.subject in ("Issue", "PullRequest") and tail.isdigit()
+            else None
+        )
+
+    @property
+    def thread_id(self) -> str:
+        """Issues and pull requests go by number, the rest by notification."""
+        tail = f"n{self.id}" if self.number is None else str(self.number)
+        return f"{self.repo}#{tail}"
+
+    @property
+    def web_url(self) -> str:
+        """The page a person would open."""
+        repo, tail = f"https://github.com/{self.repo}", self.api_url.rsplit("/", 1)[-1]
+        if self.number is not None:
+            section = "issues" if self.subject == "Issue" else "pull"
+            return f"{repo}/{section}/{self.number}"
+        if self.subject == "Commit" and re.fullmatch(
+            r"[0-9a-f]{40}|[0-9a-f]{64}", tail
+        ):
+            return f"{repo}/commit/{tail}"
+        if "Alert" in self.subject:
+            return f"{repo}/security"
+        page = {
+            "Discussion": "/discussions",
+            "Release": "/releases",
+            "CheckSuite": "/actions",
+            "WorkflowRun": "/actions",
+        }
+        return repo + page.get(self.subject, "")
+
+
+@dataclass(frozen=True)
+class SavedState:
+    """What the person did with a thread.
+
+    Done and read each keep two times: the event time they reach, which decides what the
+    page shows, and the notification version they reach, which decides what GitHub is
+    told. Both come from what was on screen, so neither depends on this computer's
+    clock.
+    """
+
+    done_at: str = ""
+    done_version: str = ""
+    read_at: str = ""
+    read_version: str = ""
+    snoozed_until: str = ""
+    snoozed_at: str = ""
+    returned_at: str = ""
+    unsubscribed_at: str = ""
+    keep_unread: bool = False
+
+
+@dataclass(frozen=True)
+class Known:
+    """What GitHub was last known to say about a notification."""
+
+    notification_id: str
+    version: str
+    unread: bool
+    done: bool
+    muted: bool | None = None  # None while GitHub keeps no subscription for the thread
+    mute_checked: float = 0
+    sent: float = 0  # when the last change was sent
+    refused: tuple[str, ...] = field(default=())  # changes GitHub turned down
