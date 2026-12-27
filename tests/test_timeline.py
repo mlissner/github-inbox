@@ -1,21 +1,23 @@
 """Reading GitHub's timeline of an issue or pull request."""
 
 import unittest
+from collections.abc import Iterable
+from typing import Any
 
-from fake_github import ME, said, user
+from fake_github import ME, Raw, said, user
 
 from github_inbox.timeline import Timeline, find_mentions, tidy
 
 
-def day(number):
+def day(number: int) -> str:
     return f"2026-03-{number:02}T09:00:00Z"
 
 
-def happened(name, on, who="ana-lopez", **more):
+def happened(name: str, on: int, who: str = "ana-lopez", **more: Any) -> Raw:
     return {"event": name, "actor": user(who), "created_at": day(on), **more}
 
 
-def commit(on, message, author="Ana"):
+def commit(on: int, message: str, author: str = "Ana") -> Raw:
     signature = {"name": author, "date": day(on)}
     return {
         "event": "committed",
@@ -25,7 +27,7 @@ def commit(on, message, author="Ana"):
     }
 
 
-def code(review, text, line=3):
+def code(review: int, text: str, line: int = 3) -> Raw:
     return {
         "pull_request_review_id": review,
         "path": "map.py",
@@ -38,7 +40,13 @@ def code(review, text, line=3):
     }
 
 
-def read(*timeline, comments=(), body="", author="ana-lopez", pull=False):
+def read(
+    *timeline: Raw,
+    comments: Iterable[Raw] = (),
+    body: Any = "",
+    author: str = "ana-lopez",
+    pull: bool = False,
+) -> Timeline:
     issue = {"user": user(author), "created_at": day(1), "body": body}
     if pull:
         issue["pull_request"] = {}
@@ -48,43 +56,43 @@ def read(*timeline, comments=(), body="", author="ana-lopez", pull=False):
 
 
 class Mentions(unittest.TestCase):
-    def check(self, text, mine=False, team=""):
+    def check(self, text: str | None, mine: bool = False, team: str = "") -> None:
         self.assertEqual(find_mentions(text, ME, "acme"), (mine, team), text)
 
-    def test_mentions(self):
+    def test_mentions(self) -> None:
         self.check(f"@{ME} please look", mine=True)
         self.check(f"cc @{ME.upper()}.", mine=True)
         self.check("@acme/maps can you?", team="maps")
         self.check(f"@{ME}-two, @{ME}/x and mail@{ME}")
         self.check(None)
 
-    def test_quotes_and_code_do_not_count(self):
+    def test_quotes_and_code_do_not_count(self) -> None:
         self.check(f"> @{ME} please look\n\nDone.")
         self.check(f"Use `@{ME}`\n```\n@{ME}\n```\n<!-- @{ME} -->")
 
 
 class Tidy(unittest.TestCase):
-    def test_tidy(self):
+    def test_tidy(self) -> None:
         self.assertEqual(tidy("a\r\n<!-- hidden -->\n\n\n\nb ", 50), "a\n\nb")
         self.assertEqual(tidy("word " * 10, 9), "word word …")
         self.assertEqual(tidy(None, 9), "")
 
 
 class Events(unittest.TestCase):
-    def kinds(self, timeline):
+    def kinds(self, timeline: Timeline) -> list[str]:
         return [event["kind"] for event in timeline.events]
 
-    def test_opening_can_mention_me(self):
+    def test_opening_can_mention_me(self) -> None:
         opened = read(body=f"@{ME} look", pull=True).events[0]
         self.assertEqual((opened["kind"], opened["mentions_me"]), ("opened_pull", True))
 
-    def test_a_merge_is_not_also_a_close(self):
+    def test_a_merge_is_not_also_a_close(self) -> None:
         self.assertEqual(
             self.kinds(read(happened("merged", 3), happened("closed", 3))),
             ["opened_issue", "merged"],
         )
 
-    def test_commits_in_a_row_are_one_push(self):
+    def test_commits_in_a_row_are_one_push(self) -> None:
         pushes = read(
             commit(2, "One\n\nBody"),
             commit(3, "Two"),
@@ -96,7 +104,7 @@ class Events(unittest.TestCase):
         self.assertEqual([e["commit_count"] for e in pushes], [2, 1, 1])
         self.assertEqual((pushes[0]["text"], pushes[0]["at"]), ("One\nTwo", day(3)))
 
-    def test_a_review_carries_its_code_comments(self):
+    def test_a_review_carries_its_code_comments(self) -> None:
         review = {
             "event": "reviewed",
             "id": 9,
@@ -115,19 +123,19 @@ class Events(unittest.TestCase):
         self.assertTrue(event["mentions_me"])
         self.assertEqual(event["code_comments"][0]["diff"], " a\n b\n c\n+d")
 
-    def test_replies_without_their_review_still_show(self):
+    def test_replies_without_their_review_still_show(self) -> None:
         event = read(comments=[code(8, "Reply")]).events[-1]
         self.assertEqual(
             (event["kind"], event["actor"]), ("review_comment", "ana-lopez")
         )
 
-    def test_an_unsent_review_does_not_show(self):
+    def test_an_unsent_review_does_not_show(self) -> None:
         self.assertEqual(
             self.kinds(read({"event": "reviewed", "id": 9, "state": "PENDING"})),
             ["opened_issue"],
         )
 
-    def test_requests_and_assignments_only_when_they_are_mine(self):
+    def test_requests_and_assignments_only_when_they_are_mine(self) -> None:
         timeline = read(
             happened("review_requested", 2, requested_reviewer=user(ME)),
             happened("review_requested", 3, requested_reviewer=user("ben-okafor")),
@@ -144,22 +152,22 @@ class Events(unittest.TestCase):
             ("maps", True),
         )
 
-    def test_my_last_action(self):
+    def test_my_last_action(self) -> None:
         self.assertEqual(read(said(ME, "Mine", day(3))).my_last_action_at, day(3))
         self.assertEqual(read(happened("pinned", 4, who=ME)).my_last_action_at, day(4))
         # being mentioned or subscribed is recorded under my name, but I did nothing
         self.assertEqual(read(happened("mentioned", 4, who=ME)).my_last_action_at, "")
 
-    def test_bots(self):
+    def test_bots(self) -> None:
         events = read(said("deploy[bot]", "x" * 9000, day(2))).events
         self.assertTrue(events[-1]["bot"])
         self.assertLess(len(events[-1]["text"]), 3000)
 
-    def test_deleted_accounts(self):
+    def test_deleted_accounts(self) -> None:
         raw = {**said("x", "Hello", day(2)), "actor": None}
         self.assertEqual(read(raw).events[-1]["actor"], "ghost")
 
-    def test_other_changes(self):
+    def test_other_changes(self) -> None:
         self.assertEqual(
             [
                 (e["kind"], e["text"])

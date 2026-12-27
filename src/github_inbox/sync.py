@@ -109,7 +109,7 @@ def merge(
     if known and same_version and now - known.sent < SETTLE_SECONDS:
         return state, known  # the list may not show what was just sent
     was_done = bool(known and same_version and known.done)
-    was_unread = bool(not known or not same_version or known.unread)
+    was_unread = not known or not same_version or known.unread
 
     if note.done and not was_done:
         state = replace(

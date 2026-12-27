@@ -9,7 +9,7 @@ import math
 import threading
 import time
 from collections import OrderedDict
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Any, cast, get_args
 
 from . import sync
@@ -52,14 +52,14 @@ class Entry:
 
     @classmethod
     def from_json(cls, raw: dict[str, Any]) -> "Entry":
-        known = raw["known"]
+        known: dict[str, Any] | None = raw["known"]
+        if known:
+            known["refused"] = tuple(known["refused"])  # JSON has only lists
         return cls(
             note=Notification(**raw["note"]),
             thread=raw["thread"],
             state=SavedState(**raw["state"]),
-            known=Known(**{**known, "refused": tuple(known["refused"])})
-            if known
-            else None,
+            known=Known(**known) if known else None,
             fetched=raw["fetched"],
         )
 
@@ -266,7 +266,7 @@ class Inbox:
 
 def _allow_retry(known: Known | None) -> Known | None:
     """A new click deserves a new attempt at what GitHub refused before."""
-    return Known(**{**asdict(known), "refused": ()}) if known else None
+    return replace(known, refused=()) if known else None
 
 
 def _checked_time(text: str) -> str:

@@ -1,17 +1,18 @@
 """Building threads from notifications."""
 
 import unittest
+from typing import Any
 
-from fake_github import ME, FakeGitHub, at, said, sample
+from fake_github import ME, FakeGitHub, Raw, at, said, sample
 from support import event, notification
 
 from github_inbox import feed, github
 from github_inbox.github import GitHub, GitHubError
-from github_inbox.model import Notification
+from github_inbox.model import Notification, Thread
 
 
 class Building(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.gh = FakeGitHub()
         self.addCleanup(self.gh.stop)
         self.addCleanup(setattr, github, "API", github.API)
@@ -19,10 +20,10 @@ class Building(unittest.TestCase):
         sample(self.gh)
         self.builder = feed.ThreadBuilder(GitHub("token"), ME)
 
-    def build(self, note_id):
+    def build(self, note_id: str) -> Thread:
         return self.builder.build(Notification.from_api(self.gh.notes[note_id]))
 
-    def test_issue(self):
+    def test_issue(self) -> None:
         thread = self.build("1")
         self.assertEqual(
             (thread["kind"], thread["state"], thread["author"]),
@@ -34,7 +35,7 @@ class Building(unittest.TestCase):
         self.assertIsNone(thread["pull"])
         self.assertIn("ben-okafor", self.builder.avatars)
 
-    def test_pull_request(self):
+    def test_pull_request(self) -> None:
         thread = self.build("2")
         self.assertEqual(thread["relations"], ["reviewer"])
         self.assertEqual(
@@ -50,12 +51,12 @@ class Building(unittest.TestCase):
             },
         )
 
-    def test_failed_run(self):
+    def test_failed_run(self) -> None:
         thread = self.build("5")
         self.assertEqual((thread["kind"], thread["state"]), ("run", "failed"))
         self.assertIn("**unit** failed at “Run tests”", thread["events"][0]["text"])
 
-    def test_release_and_discussion(self):
+    def test_release_and_discussion(self) -> None:
         release, discussion = self.build("4"), self.build("6")
         self.assertEqual(
             (release["events"][0]["actor"], release["events"][0]["text"]),
@@ -68,7 +69,7 @@ class Building(unittest.TestCase):
             discussion["url"], "https://github.com/acme/compass/discussions"
         )
 
-    def test_an_unreadable_thread_keeps_its_outline(self):
+    def test_an_unreadable_thread_keeps_its_outline(self) -> None:
         del self.gh.issues["acme/atlas/1"]
         thread = self.build("1")
         self.assertEqual(
@@ -77,12 +78,12 @@ class Building(unittest.TestCase):
         )
         self.assertEqual(thread["events"][0]["kind"], "mention")
 
-    def test_an_outage_is_reported(self):
+    def test_an_outage_is_reported(self) -> None:
         self.gh.fail = 401
         with self.assertRaises(GitHubError):
             self.build("1")
 
-    def test_long_threads_are_cut(self):
+    def test_long_threads_are_cut(self) -> None:
         self.gh.timelines["acme/atlas/1"] = [
             said("ana-lopez", str(n), at(hours=90 - n)) for n in range(70)
         ]
@@ -94,8 +95,8 @@ class Building(unittest.TestCase):
 
 
 class Decisions(unittest.TestCase):
-    def test_state(self):
-        def state(**issue):
+    def test_state(self) -> None:
+        def state(**issue: Any) -> str:
             return feed.state_of({"state": "open", **issue})
 
         self.assertEqual(state(), "open")
@@ -110,7 +111,7 @@ class Decisions(unittest.TestCase):
             state(state="closed", pull_request={"merged_at": "2026"}), "merged"
         )
 
-    def test_old_requests_stay_while_open(self):
+    def test_old_requests_stay_while_open(self) -> None:
         events = [event("1", "review_requested"), event("2"), event("3"), event("5")]
         chosen = feed.select_events(events, "4", is_open=True)
         self.assertEqual(
@@ -120,20 +121,24 @@ class Decisions(unittest.TestCase):
         chosen = feed.select_events(events, "4", is_open=False)
         self.assertEqual([e["at"] for e in chosen], ["3", "5"])
 
-    def test_checks(self):
-        def run(conclusion, status="completed"):
+    def test_checks(self) -> None:
+        def run(conclusion: str | None, status: str = "completed") -> Raw:
             return {"name": "tests", "conclusion": conclusion, "status": status}
 
+        cases: list[tuple[list[Raw], str, list[str]]] = [
+            ([run("success")], "passing", []),
+            ([run(None, "queued")], "running", []),
+            ([run(None, "queued"), run("failure")], "failing", ["tests"]),
+        ]
+        for runs, state, failed in cases:
+            expected = {"state": state, "failed": failed}
+            self.assertEqual(feed.summarize_checks(runs), expected)
         self.assertIsNone(feed.summarize_checks([]))
-        self.assertEqual(feed.summarize_checks([run("success")])["state"], "passing")
-        self.assertEqual(
-            feed.summarize_checks([run(None, "queued")])["state"], "running"
-        )
-        failing = feed.summarize_checks([run(None, "queued"), run("failure")])
-        self.assertEqual(failing, {"state": "failing", "failed": ["tests"]})
 
-    def test_the_nearest_matching_run_is_chosen(self):
-        def run(name, branch, hour, conclusion="failure"):
+    def test_the_nearest_matching_run_is_chosen(self) -> None:
+        def run(
+            name: str, branch: str, hour: int, conclusion: str | None = "failure"
+        ) -> Raw:
             return {
                 "name": name,
                 "head_branch": branch,
@@ -154,8 +159,8 @@ class Decisions(unittest.TestCase):
 
 
 class Links(unittest.TestCase):
-    def test_web_addresses(self):
-        def url(subject, tail):
+    def test_web_addresses(self) -> None:
+        def url(subject: str, tail: str) -> str:
             return notification(
                 subject=subject,
                 api_url=f"https://api.github.com/repos/acme/atlas/{tail}",

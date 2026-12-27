@@ -117,9 +117,9 @@ class ThreadBuilder:
         path = f"/repos/{note.repo}/issues/{note.number}"
         issue = self.github.get(path)
         is_pull = "pull_request" in issue
+        pull_path = f"/repos/{note.repo}/pulls/{note.number}"
         code_comments: list[Raw] = []
         if is_pull:
-            pull_path = f"/repos/{note.repo}/pulls/{note.number}"
             code_comments = self.github.get_all(f"{pull_path}/comments")
         timeline = Timeline(self.me, note.repo.split("/")[0], self._see)
         timeline.read(issue, self.github.get_all(f"{path}/timeline"), code_comments)

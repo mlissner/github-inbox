@@ -5,6 +5,7 @@ import json
 import threading
 import time
 import unittest
+from typing import Any
 
 from fake_github import ME
 from support import ONE, TWO, EngineTest
@@ -12,9 +13,11 @@ from support import ONE, TWO, EngineTest
 from github_inbox.model import shift, utc_now
 from github_inbox.server import make_server
 
+Answer = tuple[http.client.HTTPResponse, bytes]
+
 
 class AppTest(EngineTest):
-    def test_loop_and_server(self):
+    def test_loop_and_server(self) -> None:
         self.engine.run()
         self.addCleanup(self.engine.stop)
         server = make_server(self.engine, "secret", 0)
@@ -22,7 +25,9 @@ class AppTest(EngineTest):
         port = server.server_port
         good = {"Cookie": "github_inbox=secret", "Origin": f"http://127.0.0.1:{port}"}
 
-        def ask(method, path, headers=good, body=None):
+        def ask(
+            method: str, path: str, headers: dict[str, str] = good, body: Any = None
+        ) -> Answer:
             c = http.client.HTTPConnection("127.0.0.1", port, timeout=40)
             c.request(method, path, body and json.dumps(body), headers)
             r = c.getresponse()
@@ -51,7 +56,9 @@ class AppTest(EngineTest):
         self.assertEqual(ask("GET", "/vendor/figtree.woff2")[0].status, 200)
         self.assertIn(b"GitHub inbox", ask("GET", "/")[1])
 
-        version, threads, status = 0, {}, {"synced_at": ""}
+        version = 0
+        threads: dict[str, Any] = {}
+        status: dict[str, Any] = {"synced_at": ""}
         end = time.time() + 15
         while not status["synced_at"] or status["loading"] or status["syncing"]:
             self.assertLess(time.time(), end)
@@ -60,7 +67,7 @@ class AppTest(EngineTest):
             threads.update({thread["id"]: thread for thread in update["threads"]})
         self.assertEqual((len(threads), status["login"]), (6, ME))
 
-        def act(seen):
+        def act(seen: dict[str, Any]) -> Answer:
             body = {"action": "done", "threads": seen}
             return ask("POST", "/api/actions", good, body)
 

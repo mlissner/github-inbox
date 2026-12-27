@@ -2,19 +2,23 @@
 
 import json
 import threading
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
 from urllib.parse import parse_qs, urlsplit
+
+Raw = dict[str, Any]
 
 ME = "sam-reader"
 
 
-def at(**ago):
+def at(**ago: float) -> str:
     return (datetime.now(UTC) - timedelta(**ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def user(login):
+def user(login: str) -> Raw:
     return {
         "login": login,
         "type": "Bot" if login.endswith("[bot]") else "User",
@@ -23,28 +27,27 @@ def user(login):
 
 
 class FakeGitHub:
-    def __init__(self):
-        self.notes, self.issues, self.timelines, self.subs, self.writes = (
-            {},
-            {},
-            {},
-            {},
-            [],
-        )
-        self.fail = None  # answer every request with this status
-        self.headers = {}  # sent with every answer
-        self.requests = []  # the headers of every request
-        self.refuse = set()  # methods to refuse
-        self.gets = []
+    def __init__(self) -> None:
+        self.notes: dict[str, Raw] = {}
+        self.issues: dict[str, Raw] = {}
+        self.timelines: dict[str, list[Raw]] = {}
+        self.subs: dict[str, dict[str, bool]] = {}  # subscriptions
+        self.writes: list[tuple[str, str, Any]] = []  # requests that change something
+        self.moved: set[str] = set()  # paths that redirect to the Location header
+        self.fail: int | None = None  # answer every request with this status
+        self.headers: dict[str, str] = {}  # sent with every answer
+        self.requests: list[dict[str, str]] = []  # the headers of every request
+        self.refuse: set[str] = set()  # methods to refuse
+        self.gets: list[str] = []
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
 
-            def log_message(self, *args):
+            def log_message(self, format: str, *args: Any) -> None:
                 pass
 
-            def handle_any(self):
+            def handle_any(self) -> None:
                 body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 url = urlsplit(self.path)
                 headers = {k.lower(): v for k, v in self.headers.items()}
@@ -76,19 +79,19 @@ class FakeGitHub:
 
     def add(
         self,
-        tid,
-        repo,
-        number,
-        title,
-        reason="mention",
-        updated=None,
-        kind="Issue",
-        author="ana-lopez",
-        timeline=(),
-        unread=True,
-        body="",
-        **issue,
-    ):
+        tid: str,
+        repo: str,
+        number: int,
+        title: str,
+        reason: str = "mention",
+        updated: str | None = None,
+        kind: str = "Issue",
+        author: str = "ana-lopez",
+        timeline: Sequence[Raw] = (),
+        unread: bool = True,
+        body: Any = "",
+        **issue: Any,
+    ) -> None:
         path = (
             f"/repos/{repo}/{'pulls' if kind == 'PullRequest' else 'issues'}/{number}"
         )
@@ -121,7 +124,7 @@ class FakeGitHub:
         }
         self.timelines[f"{repo}/{number}"] = list(timeline)
 
-    def comment(self, tid, who, text, when=None):
+    def comment(self, tid: str, who: str, text: str, when: str | None = None) -> None:
         """Someone comments: the timeline grows and the thread returns to the inbox."""
         n = self.notes[tid]
         number = n["subject"]["url"].rsplit("/", 1)[-1]
@@ -131,11 +134,15 @@ class FakeGitHub:
         )
         n.update(updated_at=when, unread=True, done=False)
 
-    def stop(self):
+    def stop(self) -> None:
         self.server.shutdown()
         self.server.server_close()
 
-    def answer(self, method, path, query, body):
+    def answer(
+        self, method: str, path: str, query: dict[str, list[str]], body: Any
+    ) -> tuple[int, Any]:
+        if path in self.moved:
+            return 301, {}
         if self.fail or method in self.refuse:
             return self.fail or 403, {"message": "refused"}
         if method != "GET":
@@ -250,7 +257,7 @@ class FakeGitHub:
         return 404, {"message": "Not Found"}
 
 
-def said(who, text, when):
+def said(who: str, text: str, when: str) -> Raw:
     return {
         "event": "commented",
         "actor": user(who),
@@ -260,7 +267,7 @@ def said(who, text, when):
     }
 
 
-def sample(gh):
+def sample(gh: "FakeGitHub") -> None:
     """A small inbox with one of each kind."""
     gh.add(
         "1",
