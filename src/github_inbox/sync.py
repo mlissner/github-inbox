@@ -9,7 +9,7 @@ there.
 
 A notification's `updated_at` serves as its version. Doing something with a thread
 records the version that was on screen, so newer activity is never covered by it. See
-docs/sync.md.
+docs/how-it-works.md.
 """
 
 from dataclasses import replace
