@@ -77,16 +77,18 @@ def make_server(engine, key, port):
                 return self.reply(403)
             try:
                 body = json.loads(self.rfile.read(size) or b"{}")
+                answer = {}
                 match self.path:
-                    case "/api/threads": engine.act(body)
+                    case "/api/actions": answer = engine.act(body["action"], body["threads"], body.get("until", ""))
+                    case "/api/undo": answer = engine.undo(body["undo"])
                     case "/api/rules": engine.set_rules(body)
                     case "/api/layout": engine.set_layout(body)
                     case "/api/sync": engine.sync_now()
-                    case "/api/open": engine.opened(body["id"])
+                    case "/api/refresh": engine.refresh(body["id"])
                     case _: return self.reply(404)
             except (ValueError, KeyError, TypeError, AttributeError) as e:
                 return self.reply(400, {"error": str(e)})
-            self.reply(200, {})
+            self.reply(200, answer)
 
     class Server(ThreadingHTTPServer):
         daemon_threads = True

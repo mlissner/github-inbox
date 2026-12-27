@@ -38,24 +38,10 @@ def running(port):
         return False
 
 
-def bring_in(engine, path):
-    """Take over snoozes, unsubscribes, rules and layout exported from an earlier inbox."""
-    with open(path, encoding="utf-8") as f:
-        old = json.load(f)
-    threads = {i: s for i, s in old.get("threads", {}).items() if i not in engine.state}
-    engine.state.update(threads)
-    engine.look_back = 60
-    engine.store.write(*[("state", i, s) for i, s in threads.items()])
-    engine.set_rules(old.get("rules", {}))
-    engine.set_layout(old.get("layout", {}))
-    print(f"Brought in {len(threads)} threads and your rules.")
-
-
 def main():
     args = argparse.ArgumentParser(prog="github-inbox", description="A local inbox for your GitHub notifications.")
     args.add_argument("--port", type=int, default=8417, help="port on this computer (default: 8417)")
     args.add_argument("--no-browser", action="store_true", help="print the address and don't open the browser")
-    args.add_argument("--import", dest="bring", metavar="FILE", help="bring in state exported from another inbox")
     args = args.parse_args()
 
     folder = data_dir()
@@ -68,15 +54,11 @@ def main():
             webbrowser.open(address)
 
     if running(args.port):
-        if args.bring:
-            sys.exit("GitHub inbox is running. Stop it first, then import.")
         return show()
     token = find_token()
     if not token:
         sys.exit(NO_LOGIN)
     engine = Engine(GitHub(token), Store(folder / "inbox.db"))
-    if args.bring:
-        bring_in(engine, args.bring)
     try:
         server = make_server(engine, key, args.port)
     except OSError:
