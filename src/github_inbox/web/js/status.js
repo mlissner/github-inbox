@@ -7,20 +7,20 @@ import { ago, when } from './time.js';
 export const timeAgo = (at) => h('time', { datetime: at, title: when(at) }, ago(at));
 
 export function drawStatus() {
-  const { meta, ready, trouble } = state;
+  const { status, ready, trouble } = state;
   if (ready) $('fresh').textContent = freshness();
   const sync = $as('syncnow', HTMLButtonElement);
-  sync.disabled = !ready || Boolean(meta.syncing);
-  const notice = trouble || meta.warn || '';
+  sync.disabled = !ready || Boolean(status.syncing);
+  const notice = trouble || status.warning || '';
   // only when it changes, as a screen reader reads it out each time
   if ($('notice').textContent !== notice) $('notice').textContent = notice;
 }
 
 function freshness() {
-  const { meta } = state;
-  if (meta.syncing) return 'Syncing';
-  if (meta.loading) return `Loading details, ${meta.loading} left`;
-  return meta.at ? `Updated ${ago(meta.at)}` : 'Not synced yet';
+  const { status } = state;
+  if (status.syncing) return 'Syncing';
+  if (status.loading) return `Loading details, ${status.loading} left`;
+  return status.synced_at ? `Updated ${ago(status.synced_at)}` : 'Not synced yet';
 }
 
 /** Brings every "5 min ago" on the page up to date. */

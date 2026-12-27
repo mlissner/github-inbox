@@ -7,17 +7,19 @@ import {
   kindsOf,
   levelFor,
   levelsOf,
-  repoKey,
 } from '../../src/github_inbox/web/js/rules.js';
 import { event, item, ME, NOW } from './sample.js';
 
-const RULES = { def: {}, repos: {} };
-/** @param {string[]} rel @param {Partial<import('../../src/github_inbox/web/js/types.js').ThreadEvent>} what @param {import('../../src/github_inbox/web/js/types.js').Rules} [rules] */
-const admitted = (rel, { k = 'comment', ...more }, rules = RULES) =>
-  admittedAs(item({ rel }), event(k, NOW, more), rules, ME);
+const RULES = { defaults: {}, repos: {} };
+/** @param {string[]} relations @param {Partial<import('../../src/github_inbox/web/js/types.js').ThreadEvent>} what @param {import('../../src/github_inbox/web/js/types.js').Rules} [rules] */
+const admitted = (relations, { kind = 'comment', ...more }, rules = RULES) =>
+  admittedAs(item({ relations }), event(kind, NOW, more), rules, ME);
 
 test("a repository's own level wins, then your default, then the built-in one", () => {
-  const rules = { def: { comment: 'mine' }, repos: { acme_atlas: { comment: 'all' } } };
+  const rules = {
+    defaults: { comment: 'mine' },
+    repos: { 'acme/atlas': { comment: 'all' } },
+  };
   assert.equal(levelFor(rules, 'acme/atlas', 'comment'), 'all');
   assert.equal(levelFor(rules, 'acme/globe', 'comment'), 'mine');
   assert.equal(levelFor(rules, '', 'comment'), 'mine');
@@ -25,22 +27,21 @@ test("a repository's own level wins, then your default, then the built-in one", 
 });
 
 test('an empty or unknown level falls through', () => {
-  const rules = { def: { comment: 'all' }, repos: { acme_atlas: { comment: '' } } };
+  const rules = {
+    defaults: { comment: 'all' },
+    repos: { 'acme/atlas': { comment: '' } },
+  };
   assert.equal(levelFor(rules, 'acme/atlas', 'comment'), 'all');
   assert.equal(
-    levelFor({ def: { comment: 'loud' }, repos: {} }, 'a/b', 'comment'),
+    levelFor({ defaults: { comment: 'loud' }, repos: {} }, 'a/b', 'comment'),
     'inv',
   );
-});
-
-test('repositories with punctuation in their name keep their rules', () => {
-  assert.equal(repoKey('acme/free.law-x'), 'acme_free_law-x');
 });
 
 test('each level reaches as far as it says', () => {
   /** @param {string} level */
   const reach = (level) => {
-    const rules = { def: { comment: level }, repos: {} };
+    const rules = { defaults: { comment: level }, repos: {} };
     return [['author'], ['commented'], []].map(
       (rel) => admitted(rel, {}, rules) !== null,
     );
@@ -52,30 +53,34 @@ test('each level reaches as far as it says', () => {
 });
 
 test('what is aimed at you counts in any thread, unless you turn it off', () => {
-  assert.equal(admitted([], { m: 1 }), 'mention');
-  const off = { def: { mention: 'off' }, repos: {} };
-  assert.equal(admitted([], { m: 1 }, off), null);
-  assert.equal(admitted(['author'], { m: 1 }, off), 'comment', 'it is still a comment');
+  assert.equal(admitted([], { mentions_me: true }), 'mention');
+  const off = { defaults: { mention: 'off' }, repos: {} };
+  assert.equal(admitted([], { mentions_me: true }, off), null);
+  assert.equal(
+    admitted(['author'], { mentions_me: true }, off),
+    'comment',
+    'it is still a comment',
+  );
 });
 
 test('bots are limited to your own threads, even when they mention you', () => {
-  assert.equal(admitted(['author'], { b: 1 }), 'comment');
-  assert.equal(admitted(['commented'], { b: 1 }), null);
-  assert.equal(admitted(['commented'], { b: 1, m: 1 }), null);
-  const all = { def: { bots: 'all' }, repos: {} };
-  assert.equal(admitted(['commented'], { b: 1 }, all), 'comment');
+  assert.equal(admitted(['author'], { bot: true }), 'comment');
+  assert.equal(admitted(['commented'], { bot: true }), null);
+  assert.equal(admitted(['commented'], { bot: true, mentions_me: true }), null);
+  const all = { defaults: { bots: 'all' }, repos: {} };
+  assert.equal(admitted(['commented'], { bot: true }, all), 'comment');
 });
 
 test('one event can fall under several kinds', () => {
-  assert.deepEqual(kindsOf(event('comment', NOW, { m: 1, tm: 'maps' })), [
-    'mention',
-    'team_mention',
-    'comment',
-  ]);
-  assert.deepEqual(kindsOf(event('team_mention', NOW, { tm: 'maps', rq: 1 })), [
-    'team_mention',
-  ]);
-  assert.deepEqual(kindsOf(event('own', NOW)), []);
+  assert.deepEqual(
+    kindsOf(event('comment', NOW, { mentions_me: true, team: 'maps' })),
+    ['mention', 'team_mention', 'comment'],
+  );
+  assert.deepEqual(
+    kindsOf(event('team_mention', NOW, { team: 'maps', team_review: true })),
+    ['team_mention'],
+  );
+  assert.deepEqual(kindsOf(event('something_new', NOW)), []);
   assert.deepEqual(kindsOf(event('constructor', NOW)), []);
 });
 

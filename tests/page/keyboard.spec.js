@@ -5,7 +5,7 @@ import { expect, test } from './app.js';
 
 const LABELS = 'Map labels overlap at low zoom';
 const TILES = 'Cache tiles on disk';
-const ONE = 'acme__atlas__1';
+const ONE = 'acme/atlas#1';
 
 test('shortcuts: read, finish, undo', async ({ app }) => {
   await app.open();
@@ -85,8 +85,10 @@ test('the focus survives drawing the page again', async ({ app }) => {
   await app.folders.getByRole('button', { name: 'Inbox' }).click();
   await app.opener(TILES).focus();
   const labels = inbox()[0];
-  labels.ev.push(event('comment', new Date().toISOString(), { x: 'news', m: 1 }));
-  await app.arrive({ items: [labels] });
+  labels.events.push(
+    event('comment', new Date().toISOString(), { text: 'news', mentions_me: true }),
+  );
+  await app.arrive({ threads: [labels] });
   await expect(app.row(LABELS)).toContainText('news');
   await expect(app.opener(TILES)).toBeFocused();
 });
@@ -99,7 +101,9 @@ test('after a row leaves, the focus is on the one that took its place', async ({
   await app.page.keyboard.press('e');
   await expect(app.row(LABELS)).toHaveCount(0);
   await expect(app.opener(TILES)).toBeFocused();
-  await expect.poll(async () => (await app.saved()).threads[ONE]?.d).toBeTruthy();
+  await expect
+    .poll(async () => (await app.saved()).states[ONE].done_until)
+    .toBeTruthy();
 });
 
 test('the help lists the shortcuts', async ({ app }) => {

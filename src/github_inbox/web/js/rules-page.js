@@ -6,14 +6,14 @@
  */
 import { setRules } from './actions.js';
 import { $, h, present } from './dom.js';
-import { KINDS, kindsOf, levelFor, levelsOf, repoKey } from './rules.js';
+import { KINDS, kindsOf, levelFor, levelsOf } from './rules.js';
 import { allThreads, redraw, state } from './state.js';
 import { say } from './toast.js';
 import { shortRepo } from './words.js';
 
 export function drawRules() {
   const repo = state.ruleRepo;
-  const threads = allThreads().filter((thread) => !repo || thread.item.r === repo);
+  const threads = allThreads().filter((thread) => !repo || thread.item.repo === repo);
   const seen = countKinds(threads);
   $('top').replaceChildren();
   $('list').replaceChildren(
@@ -46,9 +46,9 @@ export function drawRules() {
 function countKinds(threads) {
   /** @type {Map<string, number>} */
   const seen = new Map();
-  for (const event of threads.flatMap((thread) => thread.item.ev)) {
-    if (event.w === state.meta.me || event.old) continue;
-    for (const kind of [...kindsOf(event), ...(event.b ? ['bots'] : [])]) {
+  for (const event of threads.flatMap((thread) => thread.item.events)) {
+    if (event.actor === state.status.login || event.context) continue;
+    for (const kind of [...kindsOf(event), ...(event.bot ? ['bots'] : [])]) {
       seen.set(kind, (seen.get(kind) ?? 0) + 1);
     }
   }
@@ -56,7 +56,7 @@ function countKinds(threads) {
 }
 
 /** @param {string} repo */
-const ownLevels = (repo) => state.rules.repos[repoKey(repo)] ?? {};
+const ownLevels = (repo) => state.rules.repos[repo] ?? {};
 /** @param {string} repo */
 const isCustom = (repo) => Object.values(ownLevels(repo)).some(Boolean);
 
@@ -73,7 +73,7 @@ function picker(repo, threads) {
       },
     },
     h('option', { value: '' }, 'All repositories (defaults)'),
-    state.meta.repos.map((name) =>
+    state.status.repos.map((name) =>
       h('option', { value: name }, isCustom(name) ? `${name}, customized` : name),
     ),
   );

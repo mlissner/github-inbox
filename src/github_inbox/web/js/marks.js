@@ -1,37 +1,71 @@
 /**
- * What each action writes down about a thread. judge.js gives these marks their meaning.
+ * What each action does to a thread's mark. The server decides (apply_action in
+ * sync.py) and answers with the outcome; this is the same, so that the page can show it
+ * without waiting. judge.js gives the marks their meaning.
  *
- * @import {Mark} from './types.js'
+ * @import {Item, Mark} from './types.js'
  */
 
-/** @typedef {'done' | 'read' | 'unread' | 'unsub' | 'resub' | 'wake' | 'back' | 'snooze'} Action */
+/** @typedef {'done' | 'read' | 'unread' | 'unsubscribe' | 'subscribe' | 'return' | 'snooze'} Action */
+
+/** Nothing done yet. @type {Readonly<Mark>} */
+export const UNMARKED = Object.freeze({
+  done_until: '',
+  read_until: '',
+  snoozed_until: '',
+  snoozed_at: '',
+  returned_at: '',
+  unsubscribed_at: '',
+  keep_unread: false,
+});
+
+const NOT_SNOOZED = { snoozed_until: '', snoozed_at: '', returned_at: '' };
+
+/** The time up to which the page has shown a thread. @param {Item} item */
+export const seenUntil = (item) =>
+  item.events.reduce((at, event) => later(at, event.at), item.version);
+
+/** The later of two times. @param {string} a @param {string} b */
+export function later(a, b) {
+  if (a > b) return a;
+  return b;
+}
 
 /**
- * What an action changes about a thread.
- *
  * @param {Action} action
  * @param {Mark} mark
+ * @param {Item} item
  * @param {string} now
  * @param {string} until For a snooze.
  * @returns {Mark}
  */
-export function changeFor(action, mark, now, until = '') {
+export function markAfter(action, mark, item, now, until = '') {
+  const seen = seenUntil(item);
+  const read = {
+    ...mark,
+    read_until: later(mark.read_until, seen),
+    keep_unread: false,
+  };
   switch (action) {
-    case 'done':
-      return { d: now, r: now, s: '', sa: '', n: 0 };
     case 'read':
-      return { r: now, n: 0 };
+      return read;
     case 'unread':
-      return { n: 1 };
-    case 'unsub':
-      return { x: now, r: now, s: '', sa: '', n: 0 };
-    case 'resub':
-      return { x: '' };
+      return { ...mark, keep_unread: true };
+    case 'done':
+      return { ...read, ...NOT_SNOOZED, done_until: later(mark.done_until, seen) };
     case 'snooze':
-      return { s: until, sa: now, r: now, x: '', n: 0 };
-    case 'wake': // a snooze that ends now
-      return { s: now, sa: mark.sa || now, n: 1 };
-    case 'back':
-      return { s: now, sa: now, n: 1 };
+      return {
+        ...read,
+        ...NOT_SNOOZED,
+        snoozed_until: until,
+        snoozed_at: seen,
+        unsubscribed_at: '',
+      };
+    case 'unsubscribe':
+      return { ...read, ...NOT_SNOOZED, unsubscribed_at: seen };
+    case 'subscribe':
+      return { ...mark, unsubscribed_at: '' };
+    case 'return':
+      return { ...mark, ...NOT_SNOOZED, returned_at: now, keep_unread: true };
   }
 }

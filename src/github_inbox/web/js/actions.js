@@ -5,10 +5,9 @@
  * @import {Box, Mark, Rules, Tab} from './types.js'
  */
 import { post } from './api.js';
-import { saveMarks, saveRules } from './connection.js';
+import { saveAction, saveRules, saveUndo } from './connection.js';
 import { $ } from './dom.js';
-import { changeFor } from './marks.js';
-import { repoKey } from './rules.js';
+import { markAfter, UNMARKED } from './marks.js';
 import { listed, PAGE_SIZE, redraw, rejudge, state, threadOf } from './state.js';
 import { iso, when } from './time.js';
 import { say } from './toast.js';
@@ -48,13 +47,13 @@ export function search(query) {
 export function openThread(id) {
   const thread = threadOf(id);
   if (!thread) return;
-  if (state.openId !== id) state.readBefore = thread.mark.r ?? '';
+  if (state.openId !== id) state.readBefore = thread.mark.read_until;
   state.openId = id;
   state.menuOpen = false;
   if (thread.unread) act('read', [id], { quiet: true });
   else redraw();
   // lets the server fetch newer details; it doesn't matter if this fails
-  post('open', { id }).catch(() => {});
+  post('refresh', { id }).catch(() => {});
 }
 
 export function closeThread() {
@@ -69,15 +68,14 @@ const DID = {
   done: 'Marked done',
   read: 'Marked read',
   unread: 'Marked unread',
-  unsub: 'Unsubscribed',
-  resub: 'Subscribed again',
-  wake: 'Back in the inbox',
-  back: 'Moved to the inbox',
+  unsubscribe: 'Unsubscribed',
+  subscribe: 'Subscribed again',
+  return: 'Back in the inbox',
   snooze: 'Snoozed until ',
 };
 
 /**
- * Does something to threads, and offers to undo it.
+ * Does something to threads, and offers to undo it. The page shows the outcome at once.
  *
  * @param {Action} action
  * @param {string[]} ids
@@ -85,22 +83,28 @@ const DID = {
  */
 export function act(action, ids, { until = '', quiet = false } = {}) {
   const now = iso(Date.now());
-  const order = listed().map((thread) => thread.item.i);
-  /** @type {Record<string, Mark>} */
-  const changes = {};
-  /** @type {Record<string, Mark>} */
-  const old = {};
+  const order = listed().map((thread) => thread.item.id);
+  /** What was on screen: the server covers no more than that. @type {Record<string, string>} */
+  const versions = {};
+  /** @type {Map<string, Mark>} */
+  const old = new Map();
   for (const id of ids) {
-    const mark = state.marks.get(id) ?? {};
-    changes[id] = changeFor(action, mark, now, until);
-    old[id] = { d: '', r: '', s: '', sa: '', x: '', n: 0, ...mark };
+    const item = state.items.get(id);
+    if (!item) continue;
+    const mark = state.marks.get(id) ?? UNMARKED;
+    versions[id] = item.version;
+    old.set(id, mark);
+    state.marks.set(id, markAfter(action, mark, item, now, until));
   }
-  change(changes);
+  const acted = saveAction(action, versions, until);
+  rejudge();
   if (!quiet) {
     state.checked.clear();
     const what = DID[action] + (until && when(until));
     const undo = () => {
-      change(old);
+      for (const [id, mark] of old) state.marks.set(id, mark);
+      saveUndo([...old.keys()], acted);
+      rejudge();
       redraw();
     };
     say(ids.length > 1 ? `${what}, ${count(ids.length, 'thread')}` : what, undo);
@@ -108,15 +112,6 @@ export function act(action, ids, { until = '', quiet = false } = {}) {
   const leaves = action !== 'read' && action !== 'unread';
   if (leaves && ids.includes(state.openId)) openNext(order, ids);
   else redraw();
-}
-
-/** @param {Record<string, Mark>} changes */
-function change(changes) {
-  for (const [id, mark] of Object.entries(changes)) {
-    state.marks.set(id, { ...state.marks.get(id), ...mark });
-  }
-  saveMarks(changes);
-  rejudge();
 }
 
 /**
@@ -140,14 +135,14 @@ function openNext(order, gone) {
  * @param {Record<string, string>} levels '' goes back to the default.
  */
 export function setRules(repo, levels) {
-  const { def, repos } = state.rules;
+  const { defaults, repos } = state.rules;
   if (repo) {
-    const key = repoKey(repo);
-    state.rules = { def, repos: { ...repos, [key]: { ...repos[key], ...levels } } };
-    saveRules({ repos: { [key]: levels } });
+    const own = { ...repos[repo], ...levels };
+    state.rules = { defaults, repos: { ...repos, [repo]: own } };
+    saveRules({ repos: { [repo]: levels } });
   } else {
-    state.rules = { def: { ...def, ...levels }, repos };
-    saveRules({ def: levels });
+    state.rules = { defaults: { ...defaults, ...levels }, repos };
+    saveRules({ defaults: levels });
   }
   rejudge();
   redraw();

@@ -40,7 +40,7 @@ export const KINDS = [
   ]),
   ...group('Progress', [
     ['opened_issue', 'New issues', 'Someone opens an issue', 'all'],
-    ['opened_pr', 'New pull requests', 'Someone opens a pull request', 'all'],
+    ['opened_pull', 'New pull requests', 'Someone opens a pull request', 'all'],
     ['ready', 'Ready for review', 'A draft becomes ready', 'inv'],
     ['merged', 'Merges', 'A pull request is merged', 'inv'],
     ['closed', 'Closed', 'Closed without a merge', 'inv'],
@@ -57,7 +57,7 @@ export const KINDS = [
       'off',
     ],
     [
-      'xref',
+      'cross_reference',
       'Linked from elsewhere',
       'Another issue or pull request refers to it',
       'off',
@@ -71,7 +71,7 @@ export const KINDS = [
   ]),
   ...group('Automation', [
     ['bots', 'Bots', 'Limits everything above when a bot does it', 'mine'],
-    ['ci_failed', 'Your failed workflow runs', 'Runs that you started', 'all', true],
+    ['run_failed', 'Your failed workflow runs', 'Runs that you started', 'all', true],
     ['security', 'Security alerts', 'New vulnerable dependencies', 'all', true],
   ]),
 ];
@@ -121,9 +121,6 @@ export const levelsOf = (kind) => (kind.onOff ? ON_OFF : LEVELS);
 /** Kinds that are about you whoever's thread it is. They also bring back a snoozed thread. */
 export const DIRECT = new Set(['mention', 'review_requested', 'assigned']);
 
-/** The server keys rules by a repository name without punctuation. @param {string} repo */
-export const repoKey = (repo) => repo.replace(/[^\w-]/g, '_');
-
 /** @type {Map<string, number>} */
 const REACH = new Map([
   ['off', 0],
@@ -140,8 +137,8 @@ const REACH = new Map([
  * @param {string} kind
  */
 export function levelFor(rules, repo, kind) {
-  const own = rules.repos[repoKey(repo)]?.[kind] ?? '';
-  const usual = rules.def[kind] ?? '';
+  const own = rules.repos[repo]?.[kind] ?? '';
+  const usual = rules.defaults[kind] ?? '';
   // '' stands for "no choice", here and on the server
   return [own, usual].find((level) => REACH.has(level)) ?? kindOf(kind).level;
 }
@@ -152,8 +149,9 @@ export function levelFor(rules, repo, kind) {
  * @param {Item} item
  */
 export function distance(item) {
-  if (item.rel.includes('author') || item.rel.includes('assignee')) return 1;
-  return item.rel.length ? 2 : 3;
+  if (item.relations.includes('author') || item.relations.includes('assignee'))
+    return 1;
+  return item.relations.length ? 2 : 3;
 }
 
 /** @param {string} level @param {number} far */
@@ -165,16 +163,17 @@ export const reaches = (level, far) => (REACH.get(level) ?? 0) >= far;
  * @param {ThreadEvent} event
  */
 export function kindsOf(event) {
-  const kinds = [];
-  if (event.m) kinds.push('mention');
-  if (event.tm) kinds.push('team_mention');
-  if (event.k !== 'team_mention') kinds.push(event.k);
-  return kinds.filter((kind) => hasRule(kind));
+  /** @type {Set<string>} */
+  const kinds = new Set();
+  if (event.mentions_me) kinds.add('mention');
+  if (event.team) kinds.add('team_mention');
+  kinds.add(event.kind);
+  return [...kinds].filter(hasRule);
 }
 
 /** @param {Item} item @param {Rules} rules */
 export const botsReach = (item, rules) =>
-  reaches(levelFor(rules, item.r, 'bots'), distance(item));
+  reaches(levelFor(rules, item.repo, 'bots'), distance(item));
 
 /**
  * The kind that lets an event into the inbox, or null when the rules keep it out.
@@ -185,11 +184,11 @@ export const botsReach = (item, rules) =>
  * @param {string} me
  */
 export function admittedAs(item, event, rules, me) {
-  if (event.w === me || event.old) return null;
-  if (event.b && !botsReach(item, rules)) return null;
+  if (event.actor === me || event.context) return null;
+  if (event.bot && !botsReach(item, rules)) return null;
   const far = distance(item);
   const fits = kindsOf(event).find((kind) =>
-    reaches(levelFor(rules, item.r, kind), DIRECT.has(kind) ? 1 : far),
+    reaches(levelFor(rules, item.repo, kind), DIRECT.has(kind) ? 1 : far),
   );
   return fits ?? null;
 }

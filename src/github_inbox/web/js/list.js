@@ -36,7 +36,7 @@ export function drawList() {
   if (!state.ready) return;
   const threads = listed();
   // a thread that left the list can't stay selected: a button would act on it unseen
-  const here = new Set(threads.map((thread) => thread.item.i));
+  const here = new Set(threads.map((thread) => thread.item.id));
   for (const id of state.checked) if (!here.has(id)) state.checked.delete(id);
 
   $('top').replaceChildren(
@@ -103,7 +103,7 @@ function selectAll(threads, selected) {
     data: { focus: 'list:all' },
     onchange: () => {
       state.checked = new Set(
-        box.checked ? threads.map((thread) => thread.item.i) : [],
+        box.checked ? threads.map((thread) => thread.item.id) : [],
       );
       redraw({ details: false });
     },
@@ -134,27 +134,29 @@ function ruleButton() {
 
 /** @param {Item} item */
 export function stateIcon(item) {
-  const className = `s-${item.st.split(' ')[0]}`;
-  if (item.k === 'pr') return icon(item.st === 'merged' ? 'merged' : 'pull', className);
-  if (item.k === 'sec') return icon('shield', className);
-  if (item.k === 'ci') return icon('failed', className);
-  return icon(item.k === 'issue' ? 'issue' : 'inbox', className);
+  const className = item.state && `s-${item.state.split(' ')[0]}`;
+  if (item.kind === 'pull')
+    return icon(item.state === 'merged' ? 'merged' : 'pull', className);
+  if (item.events.some((event) => event.kind === 'security'))
+    return icon('shield', className);
+  if (item.kind === 'run') return icon('failed', className);
+  return icon(item.kind === 'issue' ? 'issue' : 'inbox', className);
 }
 
 /** @param {Thread} thread */
 function row(thread) {
   const { item, unread } = thread;
-  const id = item.i;
+  const id = item.id;
   const open = state.openId === id;
   const box = h('input', {
     type: 'checkbox',
-    'aria-label': `Select ${item.t}`,
+    'aria-label': `Select ${item.title}`,
     data: { focus: `row:${id}:select` },
     onchange: () => toggleChecked(id),
   });
   box.checked = state.checked.has(id);
   const also = alsoHappened(thread);
-  const numbered = item.n && item.k !== 'sec' && item.k !== 'ci';
+  const numbered = item.number !== null;
   return h(
     'li',
     {
@@ -177,14 +179,14 @@ function row(thread) {
         h(
           'span',
           { class: 'sr' },
-          `${unread ? 'Unread. ' : ''}${item.st} ${kindWord(item)}: `,
+          `${unread ? 'Unread. ' : ''}${[item.state, kindWord(item)].join(' ').trim()}: `,
         ),
-        h('b', {}, item.t),
+        h('b', {}, item.title),
         ' ',
         h(
           'span',
           { class: 'where' },
-          shortRepo(item.r) + (numbered ? ` #${item.n}` : ''),
+          shortRepo(item.repo) + (numbered ? ` #${item.number}` : ''),
         ),
       ),
       ' ',
@@ -196,7 +198,7 @@ function row(thread) {
       'div',
       { class: 'end', title: 'Latest activity' },
       thread.box === 'snoozed'
-        ? h('span', {}, `Back ${when(thread.mark.s ?? '')}`)
+        ? h('span', {}, `Back ${when(thread.mark.snoozed_until)}`)
         : timeAgo(thread.at),
     ),
     h('div', { class: 'acts' }, actionButtons([id], 'row')),
@@ -256,7 +258,7 @@ function emptyMessage() {
 
 function emptyWords() {
   if (!state.items.size) {
-    const text = state.meta.syncing
+    const text = state.status.syncing
       ? 'Fetching them from GitHub.'
       : 'New ones show up here by themselves.';
     return ['No notifications yet', text];

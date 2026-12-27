@@ -58,10 +58,10 @@ function repositories() {
   const found = new Map();
   for (const { item, box, unread } of allThreads()) {
     if (box !== 'inbox') continue;
-    const repo = found.get(item.r) ?? { name: item.r, all: 0, unread: 0 };
+    const repo = found.get(item.repo) ?? { name: item.repo, all: 0, unread: 0 };
     repo.all++;
     if (unread) repo.unread++;
-    found.set(item.r, repo);
+    found.set(item.repo, repo);
   }
   return [...found.values()].sort((a, b) => b.unread - a.unread || b.all - a.all);
 }

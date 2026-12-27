@@ -9,7 +9,7 @@ import {
   leadOf,
   plain,
 } from '../../src/github_inbox/web/js/words.js';
-import { before, event, item, ME, NOW } from './sample.js';
+import { before, codeComment, event, item, ME, mark, NOW, pull } from './sample.js';
 
 /** @import {Item, ThreadEvent} from '../../src/github_inbox/web/js/types.js' */
 
@@ -21,18 +21,24 @@ const T3 = before({ days: 1 });
 const lead = (events, more) =>
   leadOf(
     item(more),
-    events.map((e) => ({ event: e, kind: e.m ? 'mention' : e.k })),
+    events.map((e) => ({ event: e, kind: e.mentions_me ? 'mention' : e.kind })),
     ME,
   );
 /** @param {Partial<Item>} more */
 const also = (more) => {
-  const rules = { def: { commits: 'all' }, repos: {} };
-  return alsoHappened(judge(item({ rel: ['author'], ...more }), {}, rules, ME, NOW));
+  const rules = { defaults: { commits: 'all' }, repos: {} };
+  return alsoHappened(
+    judge(item({ relations: ['author'], ...more }), mark(), rules, ME, NOW),
+  );
 };
 
 test('a mention explains a thread better than a newer comment', () => {
   const best = lead([
-    event('comment', T1, { w: 'ben-okafor', m: 1, x: `@${ME} look` }),
+    event('comment', T1, {
+      actor: 'ben-okafor',
+      mentions_me: true,
+      text: `@${ME} look`,
+    }),
     event('comment', T3),
   ]);
   assert.deepEqual([best.who, best.text], ['ben-okafor', 'mentioned you']);
@@ -40,8 +46,8 @@ test('a mention explains a thread better than a newer comment', () => {
 
 test('of equals, the newest leads', () => {
   const best = lead([
-    event('comment', T1, { x: 'old' }),
-    event('comment', T3, { x: 'new' }),
+    event('comment', T1, { text: 'old' }),
+    event('comment', T3, { text: 'new' }),
   ]);
   assert.equal(best.quote, 'new');
 });
@@ -50,37 +56,37 @@ test('a sentence says whose thread it is', () => {
   /** @param {Partial<Item>} more */
   const text = (more) => deed(item(more), event('comment', T1), 'comment', ME);
   assert.equal(text({}), 'commented on this issue');
-  assert.equal(text({ a: ME, k: 'pr' }), 'commented on your pull request');
-  assert.equal(text({ as: [ME] }), 'commented on the issue assigned to you');
+  assert.equal(text({ author: ME, kind: 'pull' }), 'commented on your pull request');
+  assert.equal(text({ assignees: [ME] }), 'commented on the issue assigned to you');
 });
 
 test('a sentence spells out how much', () => {
-  const pull = item({ k: 'pr' });
+  const it = item({ kind: 'pull' });
   /** @param {string} k @param {object} more */
-  const text = (k, more) => deed(pull, event(k, T1, more), k, ME);
+  const text = (k, more) => deed(it, event(k, T1, more), k, ME);
   assert.equal(
-    text('review_comment', { iln: 1 }),
+    text('review_comment', { code_comment_count: 1 }),
     'left 1 code comment on this pull request',
   );
   assert.equal(
-    text('review_comment', { iln: 3 }),
+    text('review_comment', { code_comment_count: 3 }),
     'left 3 code comments on this pull request',
   );
   assert.equal(text('commits', {}), 'pushed a commit');
-  assert.equal(text('commits', { n: 4 }), 'pushed 4 commits');
+  assert.equal(text('commits', { commit_count: 4 }), 'pushed 4 commits');
   assert.equal(text('something_new', {}), 'updated this');
 });
 
 test('the rest is told in words, with names', () => {
   const lines = also({
-    k: 'pr',
-    ev: [
-      event('comment', T1, { w: 'cleo-park' }),
-      event('comment', T1, { w: 'dan-wu' }),
-      event('comment', T2, { w: 'eve-ito' }),
-      event('commits', T2, { n: 2 }),
-      event('comment', T3, { m: 1 }),
-      event('merged', T3, { w: 'ben-okafor' }),
+    kind: 'pull',
+    events: [
+      event('comment', T1, { actor: 'cleo-park' }),
+      event('comment', T1, { actor: 'dan-wu' }),
+      event('comment', T2, { actor: 'eve-ito' }),
+      event('commits', T2, { commit_count: 2 }),
+      event('comment', T3, { mentions_me: true }),
+      event('merged', T3, { actor: 'ben-okafor' }),
     ],
   });
   assert.deepEqual(lines, [
@@ -91,12 +97,18 @@ test('the rest is told in words, with names', () => {
 });
 
 test('a review you owe is mentioned when something else leads', () => {
-  const pull = { k: 'pr', pend: 1, rel: ['reviewer'] };
-  const request = event('review_requested', T1, { w: 'ben-okafor' });
-  assert.deepEqual(also({ ...pull, ev: [request, event('comment', T2, { m: 1 })] }), [
-    'ben-okafor asked for your review',
-  ]);
-  assert.deepEqual(also({ ...pull, ev: [request] }), []);
+  /** @type {Partial<Item>} */
+  const asked = {
+    kind: 'pull',
+    pull: pull({ review_requested: true }),
+    relations: ['reviewer'],
+  };
+  const request = event('review_requested', T1, { actor: 'ben-okafor' });
+  assert.deepEqual(
+    also({ ...asked, events: [request, event('comment', T2, { mentions_me: true })] }),
+    ['ben-okafor asked for your review'],
+  );
+  assert.deepEqual(also({ ...asked, events: [request] }), []);
 });
 
 test('count makes plurals', () => {
@@ -125,14 +137,14 @@ test('a quote is plain text', () => {
 test('a quote starts near your name', () => {
   const words = 'word '.repeat(60);
   const quote = lead([
-    event('comment', T1, { m: 1, x: `${words}@${ME} please look` }),
+    event('comment', T1, { mentions_me: true, text: `${words}@${ME} please look` }),
   ]).quote;
   assert.match(quote, /^… (word )+@sam-reader please look$/);
   assert.ok(quote.length < 80);
   const inCode = event('review_comment', T1, {
-    m: 1,
-    x: 'Overall fine.',
-    il: [{ p: 'a.py', x: `@${ME} why?`, u: '' }],
+    mentions_me: true,
+    text: 'Overall fine.',
+    code_comments: [codeComment({ text: `@${ME} why?` })],
   });
   assert.equal(lead([inCode]).quote, `@${ME} why?`);
 });

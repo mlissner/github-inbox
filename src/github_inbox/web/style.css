@@ -124,7 +124,7 @@ aside,
   grid-row: 2;
 }
 nav,
-#navsize {
+#sidebarsize {
   grid-column: 1;
 }
 
@@ -134,7 +134,7 @@ main {
   grid-column: 2;
 }
 aside,
-#panesize {
+#detailssize {
   grid-column: 3;
 }
 .size {
@@ -144,15 +144,15 @@ aside,
   touch-action: none;
   position: relative;
 }
-#navsize {
+#sidebarsize {
   justify-self: end;
   translate: 8px;
 }
-#panesize {
+#detailssize {
   justify-self: start;
   translate: -2px;
 }
-#app:not(.open) #panesize {
+#app:not(.open) #detailssize {
   display: none;
 }
 .size::after {
@@ -539,17 +539,14 @@ input[type="checkbox"] {
   color: var(--merged);
 }
 .s-closed,
-.s-failed,
-.s-high,
-.s-critical {
+.s-failed {
   color: var(--closed);
 }
 .s-draft,
 .s-not {
   color: var(--dim);
 }
-.s-medium,
-.s-low {
+.s-running {
   color: var(--warn);
 }
 .ti svg {
@@ -1064,7 +1061,7 @@ kbd {
     grid-template-columns: 0 minmax(280px, var(--list, 2fr)) minmax(0, var(--pane, 3fr));
   }
   #app:not(.menu).open nav,
-  #app.open #navsize {
+  #app.open #sidebarsize {
     display: none;
   }
   #app.open.menu nav {

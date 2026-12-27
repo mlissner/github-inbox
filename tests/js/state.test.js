@@ -1,6 +1,7 @@
 // Taking in what the server says, and finding threads.
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
+import { UNMARKED } from '../../src/github_inbox/web/js/marks.js';
 import {
   allThreads,
   listed,
@@ -8,28 +9,36 @@ import {
   state,
   takeIn,
 } from '../../src/github_inbox/web/js/state.js';
-import { inbox, ME, NOW } from './sample.js';
+import { inbox, ME, mark, NOW } from './sample.js';
 
 /** @import {Update} from '../../src/github_inbox/web/js/types.js' */
 
 const ITEMS = inbox(NOW);
-const [ONE, TWO] = ITEMS.map((it) => it.i);
+const [ONE, TWO] = ITEMS.map((it) => it.id);
+const MINE = mark({ done_until: NOW });
 const SENT = { marks: new Set(), rules: false };
 
 /** @param {Partial<Update>} more @returns {Update} */
 const update = (more) => ({
-  v: 1,
+  version: 1,
   full: false,
-  items: [],
-  gone: [],
-  threads: {},
-  rules: { def: {}, repos: {} },
+  threads: [],
+  removed: [],
+  states: {},
+  rules: { defaults: {}, repos: {} },
   layout: {},
-  pics: {},
-  meta: { me: ME, at: NOW, repos: [] },
+  avatars: {},
+  status: {
+    login: ME,
+    synced_at: NOW,
+    syncing: false,
+    loading: 0,
+    warning: '',
+    repos: [],
+  },
   ...more,
 });
-const ids = () => listed().map((thread) => thread.item.i);
+const ids = () => listed().map((thread) => thread.item.id);
 
 beforeEach(() => {
   Object.assign(state, {
@@ -40,16 +49,16 @@ beforeEach(() => {
     query: '',
   });
   Object.assign(state, { openId: '', marks: new Map() });
-  takeIn(update({ full: true, items: ITEMS }), SENT);
+  takeIn(update({ full: true, threads: ITEMS }), SENT);
 });
 
 test('the page starts at the first section with something in it', () => {
   assert.equal(state.tab, 'needs');
   state.ready = false;
-  takeIn(update({ full: true, items: ITEMS.slice(2) }), SENT);
+  takeIn(update({ full: true, threads: ITEMS.slice(2) }), SENT);
   assert.equal(state.tab, 'yours');
   state.ready = false;
-  takeIn(update({ full: true, items: ITEMS.slice(4) }), SENT);
+  takeIn(update({ full: true, threads: ITEMS.slice(4) }), SENT);
   assert.equal(state.tab, 'all');
 });
 
@@ -58,41 +67,44 @@ test('the newest thread is on top', () => {
 });
 
 test('an update changes, adds and removes threads', () => {
-  const renamed = { ...ITEMS[0], t: 'A new title' };
-  const changed = takeIn(update({ items: [renamed], gone: [TWO] }), SENT);
+  const renamed = { ...ITEMS[0], title: 'A new title' };
+  const changed = takeIn(update({ threads: [renamed], removed: [TWO] }), SENT);
   assert.deepEqual(ids(), [ONE]);
-  assert.equal(listed()[0].item.t, 'A new title');
+  assert.equal(listed()[0].item.title, 'A new title');
   assert.equal(changed.list, true);
 });
 
 test('only an update about the open thread draws it again', () => {
   state.openId = ONE;
-  assert.equal(takeIn(update({ items: [ITEMS[1]] }), SENT).details, false);
-  assert.equal(takeIn(update({ items: [ITEMS[0]] }), SENT).details, true);
+  assert.equal(takeIn(update({ threads: [ITEMS[1]] }), SENT).details, false);
+  assert.equal(takeIn(update({ threads: [ITEMS[0]] }), SENT).details, true);
   assert.deepEqual(takeIn(update({}), SENT), { list: false, details: false });
 });
 
 test('a change on its way is not undone by an older answer', () => {
-  state.marks.set(ONE, { d: NOW });
+  state.marks.set(ONE, MINE);
   const unsent = { marks: new Set([ONE]), rules: true };
   takeIn(
-    update({ threads: { [ONE]: {} }, rules: { def: { mention: 'off' }, repos: {} } }),
+    update({
+      states: { [ONE]: UNMARKED },
+      rules: { defaults: { mention: 'off' }, repos: {} },
+    }),
     unsent,
   );
-  assert.deepEqual(state.marks.get(ONE), { d: NOW });
-  assert.deepEqual(state.rules.def, {});
-  takeIn(update({ full: true, items: ITEMS, threads: { [ONE]: {} } }), unsent);
-  assert.deepEqual(state.marks.get(ONE), { d: NOW });
-  takeIn(update({ full: true, items: ITEMS }), SENT);
+  assert.deepEqual(state.marks.get(ONE), MINE);
+  assert.deepEqual(state.rules.defaults, {});
+  takeIn(update({ full: true, threads: ITEMS, states: { [ONE]: UNMARKED } }), unsent);
+  assert.deepEqual(state.marks.get(ONE), MINE);
+  takeIn(update({ full: true, threads: ITEMS }), SENT);
   assert.equal(state.marks.get(ONE), undefined, 'the server never got it');
 });
 
 test('new rules judge every thread again', () => {
   takeIn(
-    update({ rules: { def: { mention: 'off', comment: 'off' }, repos: {} } }),
+    update({ rules: { defaults: { mention: 'off', comment: 'off' }, repos: {} } }),
     SENT,
   );
-  assert.equal(allThreads().find((thread) => thread.item.i === ONE)?.box, 'inbox');
+  assert.equal(allThreads().find((thread) => thread.item.id === ONE)?.box, 'inbox');
   assert.deepEqual(ids(), [TWO]);
   takeIn(update({}), SENT);
 });
@@ -101,7 +113,7 @@ test('search finds words anywhere in a thread, in any order', () => {
   /** @param {string} query */
   const found = (query) => {
     state.query = query;
-    return matching().map((thread) => thread.item.n);
+    return matching().map((thread) => thread.item.number);
   };
   assert.deepEqual(found('ZOOM labels'), [1]);
   assert.deepEqual(found('degrees'), [8], 'in a comment on code');

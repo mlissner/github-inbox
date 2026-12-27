@@ -7,7 +7,7 @@ import { inbox, ME } from '../js/sample.js';
 
 /**
  * @import {Locator, Page} from '@playwright/test'
- * @import {Item, Mark, Rules} from '../../src/github_inbox/web/js/types.js'
+ * @import {Item, Update} from '../../src/github_inbox/web/js/types.js'
  */
 
 const SERVE = fileURLToPath(new URL('serve.py', import.meta.url));
@@ -15,13 +15,11 @@ const PYTHON =
   process.env.PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
 
 /**
- * @typedef {object} Saved What the server has.
- * @property {Record<string, Mark>} threads
- * @property {Rules} rules
- * @property {{nav?: number, pane?: number}} layout
- * @property {boolean} sync_asked
+ * @typedef {Update & {sync_asked: boolean}} Saved What the server has.
+ * @typedef {{threads?: Item[], removed?: string[], warning?: string}} News
  *
- * @typedef {{items?: Item[], gone?: string[], warn?: string}} News
+ * What you did before, as model.py's SavedState keeps it.
+ * @typedef {{read_at?: string, snoozed_until?: string, snoozed_at?: string, unsubscribed_at?: string}} Did
  */
 
 /** The page, and the server behind it. */
@@ -30,6 +28,12 @@ export class App {
   #process;
   /** @type {AsyncIterator<string>} */
   #lines;
+
+  /**
+   * For hostile comments only. Some versions of Chromium report the styles that they
+   * refuse while DOMPurify is still taking the comment apart, away from the page.
+   */
+  mayRefuseStyles = false;
 
   /** @param {Page} page */
   constructor(page) {
@@ -51,9 +55,9 @@ export class App {
     return JSON.parse(value);
   }
 
-  /** @param {{items?: Item[], threads?: Record<string, Mark>}} [start] */
-  async open({ items = inbox(), threads = {} } = {}) {
-    const { address } = await this.#ask({ me: ME, items, threads });
+  /** @param {{threads?: Item[], states?: Record<string, Did>}} [start] */
+  async open({ threads = inbox(), states = {} } = {}) {
+    const { address } = await this.#ask({ login: ME, threads, states });
     await this.page.goto(address);
     await expect(this.page.locator('#fresh')).toContainText('Updated');
   }
@@ -92,11 +96,12 @@ export const test = base.extend(
       /** @type {string[]} */
       const errors = [];
       page.on('pageerror', (error) => errors.push(String(error)));
-      page.on('console', (message) => {
-        if (/Content Security Policy|TrustedHTML/i.test(message.text()))
-          errors.push(message.text());
-      });
       const app = new App(page);
+      page.on('console', (message) => {
+        const text = message.text();
+        if (app.mayRefuseStyles && text.startsWith('Applying inline style')) return;
+        if (/Content Security Policy|TrustedHTML/i.test(text)) errors.push(text);
+      });
       await use(app);
       app.stop();
       expect(errors).toEqual([]);

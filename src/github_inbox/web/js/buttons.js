@@ -17,18 +17,18 @@ const DONE = ['check', 'Done', 'done'];
 /** @type {Button} */
 const SNOOZE = ['clock', 'Snooze', 'pick a time'];
 /** @type {Button} */
-const UNSUBSCRIBE = ['mute', 'Unsubscribe', 'unsub'];
+const UNSUBSCRIBE = ['mute', 'Unsubscribe', 'unsubscribe'];
 
 /** For each folder, with the main one first. @type {Record<import('./types.js').Box, Button[]>} */
 const BUTTONS = {
   inbox: [DONE, SNOOZE, UNSUBSCRIBE],
   snoozed: [
-    ['undo', 'Bring back now', 'wake'],
+    ['undo', 'Bring back now', 'return'],
     ['clock', 'Change time', 'pick a time'],
     DONE,
   ],
-  done: [['undo', 'Move to inbox', 'back'], SNOOZE, UNSUBSCRIBE],
-  unsub: [['undo', 'Subscribe again', 'resub']],
+  done: [['undo', 'Move to inbox', 'return'], SNOOZE, UNSUBSCRIBE],
+  unsub: [['undo', 'Subscribe again', 'subscribe']],
   filtered: [SNOOZE, UNSUBSCRIBE],
 };
 
@@ -51,7 +51,7 @@ export function actionButtons(ids, place) {
   return buttons.map(([picture, label, action], i) => {
     const main = i === 0 && box !== 'filtered';
     const pickTime = action === 'pick a time';
-    const name = inRow ? `row:${item.i}:${picture}` : `${place}:${picture}`;
+    const name = inRow ? `row:${item.id}:${picture}` : `${place}:${picture}`;
     const onclick = () => {
       if (pickTime) openSnooze(name, ids);
       else act(action, ids);
@@ -59,7 +59,7 @@ export function actionButtons(ids, place) {
     const props = {
       class: inRow ? 'icon' : main ? 'btn main' : 'btn',
       title: inRow && label,
-      'aria-label': inRow && `${label}: ${item.t}`,
+      'aria-label': inRow && `${label}: ${item.title}`,
       'aria-haspopup': pickTime && 'dialog',
       data: { focus: name },
       onclick,

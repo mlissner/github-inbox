@@ -7,7 +7,7 @@
 const QUOTE_LENGTH = 260;
 
 /** @param {Item} item */
-const thing = (item) => (item.k === 'pr' ? 'pull request' : 'issue');
+const thing = (item) => (item.kind === 'pull' ? 'pull request' : 'issue');
 
 /** @param {number} n @param {string} one @param {string} [many] */
 export const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -17,9 +17,8 @@ export const shortRepo = (repo) => repo.split('/')[1] ?? repo;
 
 /** @param {Item} item */
 export function kindWord(item) {
-  if (item.k === 'sec') return 'security alert';
-  if (item.k === 'ci') return 'workflow run';
-  return item.k === 'gh' ? (item.ty ?? 'notification') : thing(item);
+  if (item.kind === 'run') return 'workflow run';
+  return item.kind === 'issue' || item.kind === 'pull' ? thing(item) : item.subject;
 }
 
 /** How you are connected to a thread, to follow "because". @type {Record<string, string>} */
@@ -34,8 +33,8 @@ export const CONNECTION = {
 
 /** @param {Item} item @param {string} me */
 function whose(item, me) {
-  if (item.a === me) return `your ${thing(item)}`;
-  if (item.as.includes(me)) return `the ${thing(item)} assigned to you`;
+  if (item.author === me) return `your ${thing(item)}`;
+  if (item.assignees.includes(me)) return `the ${thing(item)} assigned to you`;
   return `this ${thing(item)}`;
 }
 
@@ -51,12 +50,14 @@ export function deed(item, event, kind, me) {
   const it = whose(item, me);
   switch (kind) {
     case 'mention':
-      return event.k.startsWith('opened')
+      return event.kind.startsWith('opened')
         ? `mentioned you when opening this ${thing(item)}`
         : 'mentioned you';
     case 'team_mention':
-      if (item.k === 'gh') return 'mentioned a team you’re on';
-      return event.rq ? `asked @${event.tm} to review` : `mentioned @${event.tm}`;
+      if (!event.team) return 'mentioned a team you’re on';
+      return event.team_review
+        ? `asked @${event.team} to review`
+        : `mentioned @${event.team}`;
     case 'review_requested':
       return 'asked for your review';
     case 'assigned':
@@ -66,14 +67,14 @@ export function deed(item, event, kind, me) {
     case 'changes_requested':
       return `requested changes on ${it}`;
     case 'review_comment':
-      return event.iln
-        ? `left ${count(event.iln, 'code comment')} on ${it}`
+      return event.code_comment_count
+        ? `left ${count(event.code_comment_count, 'code comment')} on ${it}`
         : `reviewed ${it}`;
     case 'comment':
       return `commented on ${it}`;
     case 'opened_issue':
       return 'opened this issue';
-    case 'opened_pr':
+    case 'opened_pull':
       return 'opened this pull request';
     case 'merged':
       return `merged ${it}`;
@@ -84,23 +85,25 @@ export function deed(item, event, kind, me) {
     case 'ready':
       return 'marked this ready for review';
     case 'commits':
-      return (event.n ?? 1) > 1 ? `pushed ${event.n} commits` : 'pushed a commit';
+      return event.commit_count > 1
+        ? `pushed ${event.commit_count} commits`
+        : 'pushed a commit';
     case 'renamed':
       return 'changed the title';
     case 'labeled':
       return 'changed labels';
     case 'planning':
       return 'updated planning fields';
-    case 'xref':
+    case 'cross_reference':
       return 'linked to this';
-    case 'ci_failed':
+    case 'run_failed':
       return 'reported a failure in a run you started';
     case 'security':
-      return item.st
-        ? `found a ${item.st} severity vulnerability`
-        : 'found a vulnerable dependency';
+      return 'found a vulnerable dependency';
     case 'other':
-      return item.ty === 'release' ? 'published this release' : 'reported new activity';
+      return item.kind === 'release'
+        ? 'published this release'
+        : 'reported new activity';
     default:
       return 'updated this';
   }
@@ -118,7 +121,7 @@ export function ownDeed(item, event) {
     closed: 'closed this',
     reopened: 'reopened this',
   };
-  return own[event.k] ?? deed(item, event, event.k, '');
+  return own[event.kind] ?? deed(item, event, event.kind, '');
 }
 
 /** The kinds that explain a thread best, best first. */
@@ -128,20 +131,20 @@ const TELLING = [
   'changes_requested',
   'assigned',
   'approved',
-  'ci_failed',
+  'run_failed',
   'security',
   'team_mention',
   'comment',
   'review_comment',
   'opened_issue',
-  'opened_pr',
+  'opened_pull',
   'reopened',
   'ready',
   'merged',
   'closed',
   'commits',
   'renamed',
-  'xref',
+  'cross_reference',
   'labeled',
   'planning',
 ];
@@ -157,18 +160,24 @@ const TELLING = [
 export function leadOf(item, shown, me) {
   /** @param {Hit} hit */
   const rank = (hit) => {
-    const place = TELLING.indexOf(hit.kind || hit.event.k);
+    const place = TELLING.indexOf(hit.kind || hit.event.kind);
     return place < 0 ? TELLING.length : place;
   };
   const [best] = [...shown].sort(
     (a, b) => rank(a) - rank(b) || (a.event.at < b.event.at ? 1 : -1),
   );
   if (!best)
-    return { kind: null, event: null, who: item.a, text: 'Nothing new', quote: '' };
+    return {
+      kind: null,
+      event: null,
+      who: item.author,
+      text: 'Nothing new',
+      quote: '',
+    };
   const { event } = best;
-  const kind = best.kind || event.k;
+  const kind = best.kind || event.kind;
   const quote = quoteOf(item, event, kind === 'mention' ? me : '');
-  return { kind, event, who: event.w, text: deed(item, event, kind, me), quote };
+  return { kind, event, who: event.actor, text: deed(item, event, kind, me), quote };
 }
 
 /**
@@ -200,20 +209,24 @@ export function plain(markdown) {
  * @param {string} name When given, quote the part that names this person.
  */
 function quoteOf(item, event, name) {
-  const notes = event.il ?? [];
+  const notes = event.code_comments;
   const aboutAll = [
     'opened_issue',
-    'opened_pr',
+    'opened_pull',
     'review_requested',
     'assigned',
     'ready',
   ];
   const quote =
-    plain(event.x) ||
-    plain(notes[0]?.x) ||
-    (aboutAll.includes(event.k) ? plain(item.b) : '');
+    plain(event.text) ||
+    plain(notes[0]?.text) ||
+    (aboutAll.includes(event.kind) ? plain(item.description) : '');
   if (name) {
-    for (const text of [quote, ...notes.map((note) => plain(note.x)), plain(item.b)]) {
+    for (const text of [
+      quote,
+      ...notes.map((note) => plain(note.text)),
+      plain(item.description),
+    ]) {
       const place = text.toLowerCase().indexOf(`@${name.toLowerCase()}`);
       if (place < 0) continue;
       // deep in a long comment: start a few words before the name
@@ -226,7 +239,7 @@ function quoteOf(item, event, name) {
 
 /** Two names, then how many others. @param {ThreadEvent[]} events */
 function names(events) {
-  const who = [...new Set(events.map((event) => event.w))];
+  const who = [...new Set(events.map((event) => event.actor))];
   if (who.length < 3) return who.join(' and ');
   return `${who[0]}, ${who[1]} and ${count(who.length - 2, 'other')}`;
 }
@@ -237,17 +250,17 @@ function names(events) {
  * @param {Thread} thread
  * @returns {string[]}
  */
-export function alsoHappened({ shown, lead, waiting, woke, early }) {
+export function alsoHappened({ shown, lead, waiting, back, early }) {
   /** @type {Record<string, ThreadEvent[]>} */
   const rest = {};
   for (const { event } of shown) {
     if (event === lead.event) continue;
-    rest[event.k] ??= [];
-    rest[event.k].push(event);
+    rest[event.kind] ??= [];
+    rest[event.kind].push(event);
   }
   const out = [];
   if (early) out.push('back early from snooze');
-  if (woke) out.push('back from snooze');
+  if (back) out.push('back in the inbox');
   const talk = [
     ['comment', 'comment', 'comments'],
     ['review_comment', 'code review', 'code reviews'],
@@ -257,18 +270,21 @@ export function alsoHappened({ shown, lead, waiting, woke, early }) {
   for (const [kind, one, many] of talk) {
     const events = rest[kind];
     if (!events) continue;
-    const more = lead.event?.k === kind ? 'more ' : '';
+    const more = lead.event?.kind === kind ? 'more ' : '';
     out.push(`${count(events.length, more + one, more + many)} from ${names(events)}`);
   }
   if (rest.commits) {
-    const commits = rest.commits.reduce((sum, event) => sum + (event.n ?? 1), 0);
+    const commits = rest.commits.reduce(
+      (sum, event) => sum + (event.commit_count || 1),
+      0,
+    );
     out.push(count(commits, 'new commit'));
   }
-  if (rest.merged) out.push(`merged by ${rest.merged[0].w}`);
-  else if (rest.closed) out.push(`closed by ${rest.closed.at(-1)?.w}`);
+  if (rest.merged) out.push(`merged by ${rest.merged[0].actor}`);
+  else if (rest.closed) out.push(`closed by ${rest.closed.at(-1)?.actor}`);
   const asked = rest.review_requested?.at(-1);
   if (asked && lead.kind !== 'review_requested')
-    out.push(`${asked.w} asked for your review`);
+    out.push(`${asked.actor} asked for your review`);
   else if (waiting && lead.kind !== 'review_requested')
     out.push('your review is still requested');
   return out;

@@ -1,12 +1,15 @@
 // The main things a person does on the page.
+import { markAfter } from '../../src/github_inbox/web/js/marks.js';
 import { before, event, inbox, item, ME } from '../js/sample.js';
 import { expect, test } from './app.js';
+
+/** @import {Action} from '../../src/github_inbox/web/js/marks.js' */
 
 const LABELS = 'Map labels overlap at low zoom';
 const TILES = 'Cache tiles on disk';
 const DRIFT = 'Compass drifts near the poles';
-const ONE = 'acme__atlas__1';
-const TWO = 'acme__atlas__2';
+const ONE = 'acme/atlas#1';
+const TWO = 'acme/atlas#2';
 
 test.describe('reading', () => {
   test('each row says who did what, with their words', async ({ app }) => {
@@ -40,7 +43,9 @@ test.describe('reading', () => {
     await expect(app.details.locator('mark')).toHaveText(`@${ME}`);
     await expect(app.details.getByText('New', { exact: true })).toHaveCount(2);
     await expect(app.opener(LABELS)).not.toContainText('Unread');
-    await expect.poll(async () => (await app.saved()).threads[ONE]?.r).toBeTruthy();
+    await expect
+      .poll(async () => (await app.saved()).states[ONE].read_until)
+      .toBeTruthy();
     await expect(app.details.getByText('New', { exact: true })).toHaveCount(2);
   });
 
@@ -52,6 +57,30 @@ test.describe('reading', () => {
       app.details.getByRole('link', { name: 'src/north.py, line 12' }),
     ).toBeVisible();
     await expect(app.details).toContainText('Is this in degrees?');
+  });
+
+  test('a thread that GitHub says little about still gives its reason', async ({
+    app,
+  }) => {
+    const at = before({ hours: 1 }, new Date().toISOString());
+    const bare = item({
+      id: 'acme/vault#n5',
+      repo: 'acme/vault',
+      number: null,
+      kind: 'other',
+      subject: 'discussion',
+      title: 'Where to keep old maps',
+      state: '',
+      author: '',
+      created_at: '',
+      relations: ['mentioned'],
+      events: [event('mention', at, { actor: 'Someone' })],
+    });
+    await app.open({ threads: [bare] });
+    await expect(app.row(bare.title)).toContainText('Someone mentioned you');
+    await app.opener(bare.title).click();
+    await expect(app.details).toContainText('GitHub gives only the title and reason');
+    await expect(app.details).not.toContainText('Opened by');
   });
 
   test('search looks in comments, across the sections', async ({ app }) => {
@@ -74,23 +103,25 @@ test.describe('reading', () => {
   });
 
   test('no count stands without its unit', async ({ app }) => {
-    await app.open({ threads: { [ONE]: { x: new Date().toISOString() } } });
+    await app.open({
+      states: { [ONE]: { unsubscribed_at: new Date().toISOString() } },
+    });
     for (const count of await app.folders.locator('small').allTextContents()) {
       expect(count).toMatch(/^$|^read$|^\d+ (unread|threads?)$/);
     }
   });
 
   test('a long list is shown in steps', async ({ app }) => {
-    const items = Array.from({ length: 130 }, (_, i) => {
+    const threads = Array.from({ length: 130 }, (_, i) => {
       const at = before({ minutes: i + 1 }, new Date().toISOString());
       return item({
-        i: `acme__atlas__${i}`,
-        n: i,
-        t: `Thread ${i}`,
-        ev: [event('opened_issue', at)],
+        id: `acme/atlas#${i}`,
+        number: i,
+        title: `Thread ${i}`,
+        events: [event('opened_issue', at)],
       });
     });
-    await app.open({ items });
+    await app.open({ threads });
     await expect(app.list.getByRole('listitem')).toHaveCount(100);
     await app.page.getByRole('button', { name: 'Show more, 30 left' }).click();
     await expect(app.list.getByRole('listitem')).toHaveCount(130);
@@ -106,10 +137,12 @@ test.describe('acting', () => {
     await app.details.getByRole('button', { name: 'Done' }).click();
     await expect(app.row(LABELS)).toHaveCount(0);
     await expect(app.details.getByRole('heading', { name: TILES })).toBeVisible();
-    await expect.poll(async () => (await app.saved()).threads[ONE]?.d).toBeTruthy();
+    await expect
+      .poll(async () => (await app.saved()).states[ONE].done_until)
+      .toBeTruthy();
     await app.message.getByRole('button', { name: 'Undo' }).click();
     await expect(app.row(LABELS)).toBeVisible();
-    await expect.poll(async () => (await app.saved()).threads[ONE]?.d).toBe('');
+    await expect.poll(async () => (await app.saved()).states[ONE].done_until).toBe('');
   });
 
   test('the buttons on a row act without opening it', async ({ app }) => {
@@ -121,14 +154,16 @@ test.describe('acting', () => {
     await app.folders.getByRole('button', { name: 'Unsubscribed 1 thread' }).click();
     await app.opener(LABELS).click();
     await app.details.getByRole('button', { name: 'Subscribe again' }).click();
-    await expect.poll(async () => (await app.saved()).threads[ONE]?.x).toBe('');
+    await expect
+      .poll(async () => (await app.saved()).states[ONE].unsubscribed_at)
+      .toBe('');
   });
 
   test('snooze offers its presets and says when the thread returns', async ({
     app,
   }) => {
     await app.page.clock.setFixedTime(new Date('2026-12-24T15:00:00Z')); // a Thursday
-    await app.open({ items: inbox('2026-12-24T15:00:00Z') });
+    await app.open({ threads: inbox('2026-12-24T15:00:00Z') });
     await app.opener(LABELS).click();
     await app.details.getByRole('button', { name: 'Snooze' }).click();
     const menu = app.page.getByRole('dialog', { name: 'Snooze until' });
@@ -144,7 +179,7 @@ test.describe('acting', () => {
     await menu.getByRole('button', { name: 'Next week' }).click();
     await expect(app.message).toContainText('Snoozed until Mon, Dec 28');
     await expect
-      .poll(async () => (await app.saved()).threads[ONE]?.s)
+      .poll(async () => (await app.saved()).states[ONE].snoozed_until)
       .toBe('2026-12-28T13:00:00Z');
     await app.folders.getByRole('button', { name: 'Snoozed 1 thread' }).click();
     await expect(app.row(LABELS)).toContainText('Back Mon, Dec 28');
@@ -163,7 +198,7 @@ test.describe('acting', () => {
     await menu.getByLabel('Snooze until').fill('2099-01-01T10:00');
     await menu.getByRole('button', { name: 'Set' }).click();
     await expect
-      .poll(async () => (await app.saved()).threads[ONE]?.s)
+      .poll(async () => (await app.saved()).states[ONE].snoozed_until)
       .toBe('2099-01-01T15:00:00Z');
   });
 
@@ -172,12 +207,18 @@ test.describe('acting', () => {
     const now = Date.now();
     const at = (/** @type {number} */ ms) => new Date(now + ms).toISOString();
     await app.open({
-      threads: { [ONE]: { s: at(90e3), sa: at(-1000), r: at(-1000) } },
+      states: {
+        [ONE]: {
+          snoozed_until: at(90e3),
+          snoozed_at: at(-1000),
+          read_at: at(-1000),
+        },
+      },
     });
     await expect(app.row(TILES)).toBeVisible();
     await expect(app.row(LABELS)).toHaveCount(0);
     await app.page.clock.runFor(150e3);
-    await expect(app.row(LABELS)).toContainText('back from snooze');
+    await expect(app.row(LABELS)).toContainText('back in the inbox');
   });
 
   test('several threads at once', async ({ app }) => {
@@ -189,8 +230,8 @@ test.describe('acting', () => {
     await expect(app.list).toContainText('Nothing is waiting on you');
     await expect
       .poll(async () => {
-        const { threads } = await app.saved();
-        return Boolean(threads[ONE]?.d && threads[TWO]?.d);
+        const { states } = await app.saved();
+        return Boolean(states[ONE].done_until && states[TWO].done_until);
       })
       .toBe(true);
   });
@@ -214,10 +255,10 @@ test.describe('rules', () => {
     await expect(app.message).toContainText('You are mentioned in atlas: off');
     await expect
       .poll(async () => (await app.saved()).rules.repos)
-      .toEqual({ acme_atlas: { mention: 'off' } });
+      .toEqual({ 'acme/atlas': { mention: 'off' } });
     await app.message.getByRole('button', { name: 'Undo' }).click();
     await expect
-      .poll(async () => (await app.saved()).rules.repos.acme_atlas.mention)
+      .poll(async () => (await app.saved()).rules.repos['acme/atlas'].mention)
       .toBe('all');
   });
 
@@ -235,8 +276,8 @@ test.describe('rules', () => {
     await expect
       .poll(async () => (await app.saved()).rules)
       .toEqual({
-        def: { opened_issue: 'off' },
-        repos: { acme_globe: { opened_issue: 'all' } },
+        defaults: { opened_issue: 'off' },
+        repos: { 'acme/globe': { opened_issue: 'all' } },
       });
     await app.page.getByRole('button', { name: 'Use the defaults' }).click();
     await expect(issues.getByRole('button', { name: 'Off' })).toHaveAttribute(
@@ -260,8 +301,10 @@ test.describe('news from GitHub', () => {
     await app.details.getByText('Description by').click();
     await expect(app.details).toContainText('Labels collide');
     const [labels] = inbox();
-    labels.ev.push(event('comment', new Date().toISOString(), { x: 'One more thing' }));
-    await app.arrive({ items: [labels] });
+    labels.events.push(
+      event('comment', new Date().toISOString(), { text: 'One more thing' }),
+    );
+    await app.arrive({ threads: [labels] });
     await expect(app.details).toContainText('One more thing');
     await expect(app.details.getByText('Labels collide')).toBeVisible();
   });
@@ -269,14 +312,14 @@ test.describe('news from GitHub', () => {
   test('a thread that is gone closes', async ({ app }) => {
     await app.open();
     await app.opener(LABELS).click();
-    await app.arrive({ gone: [ONE] });
+    await app.arrive({ removed: [ONE] });
     await expect(app.details).toBeHidden();
     await expect(app.row(LABELS)).toHaveCount(0);
   });
 
   test('a problem shows above the list', async ({ app }) => {
     await app.open();
-    await app.arrive({ warn: 'GitHub is not answering.' });
+    await app.arrive({ warning: 'GitHub is not answering.' });
     await expect(app.page.locator('#notice')).toHaveText('GitHub is not answering.');
   });
 
@@ -284,7 +327,7 @@ test.describe('news from GitHub', () => {
     await app.open();
     await app.opener(LABELS).hover();
     await app.page.mouse.down();
-    await app.arrive({ items: [inbox()[2]] });
+    await app.arrive({ threads: [inbox()[2]] });
     await app.page.waitForTimeout(400);
     await app.page.mouse.up();
     await expect(app.details.getByRole('heading', { name: LABELS })).toBeVisible();
@@ -292,12 +335,51 @@ test.describe('news from GitHub', () => {
 });
 
 test.describe('trouble', () => {
+  test('the page foresees what the server makes of every action', async ({ app }) => {
+    await app.open();
+    const { threads, states } = await app.saved();
+    const [thread] = threads.filter(({ id }) => id === ONE);
+    let mark = states[ONE];
+    /** @param {Action} action @param {string} until */
+    const answerTo = (action, until) =>
+      app.page.evaluate(
+        async (body) => {
+          const key = localStorage.getItem('github-inbox-key');
+          const headers = {
+            Authorization: `Bearer ${key}`,
+            'Content-Type': 'application/json',
+          };
+          const options = { method: 'POST', headers, body: JSON.stringify(body) };
+          return (await fetch('/api/actions', options)).json();
+        },
+        { action, threads: { [ONE]: thread.version }, until },
+      );
+    /** @type {Action[]} */
+    const actions = [
+      'read',
+      'unread',
+      'snooze',
+      'return',
+      'unsubscribe',
+      'subscribe',
+      'done',
+    ];
+    for (const action of actions) {
+      const until = action === 'snooze' ? '2099-01-01T08:00:00Z' : '';
+      const answer = (await answerTo(action, until)).states[ONE];
+      // the two clocks may differ a little
+      const now = answer.returned_at;
+      mark = markAfter(action, mark, thread, now, until);
+      expect(mark, action).toEqual(answer);
+    }
+  });
+
   test('a change that could not be saved is taken back', async ({ app }) => {
     // the page must be waiting for news, or it would ask for everything again anyway
     const waiting = app.page.waitForRequest(/since=[1-9]/);
     await app.open();
     await waiting;
-    await app.page.route('**/api/threads', (route) => route.fulfill({ status: 500 }));
+    await app.page.route('**/api/actions', (route) => route.fulfill({ status: 500 }));
     await app.row(LABELS).hover();
     await app.page.getByRole('button', { name: `Done: ${LABELS}` }).click();
     await expect(app.message).toContainText('could not be saved');
@@ -342,7 +424,7 @@ test.describe('columns', () => {
     await drag(sidebar, 60);
     expect(await width()).toBeGreaterThan(before + 40);
     const after = await width();
-    await expect.poll(async () => (await app.saved()).layout.nav).toBeTruthy();
+    await expect.poll(async () => (await app.saved()).layout.sidebar).toBeTruthy();
     await app.page.reload();
     await expect.poll(width).toBeCloseTo(after, 0);
     await sidebar.dblclick();

@@ -2,18 +2,18 @@
  * The two dividers. The sidebar's width is in pixels; the details take a share, in
  * percent, of the space beside the sidebar.
  *
- * @typedef {'nav' | 'pane'} Column
+ * @typedef {'sidebar' | 'details'} Column
  */
 import { save } from './connection.js';
 import { $ } from './dom.js';
 
 /** @type {Record<Column, number>} */
-const USUAL = { nav: 232, pane: 58 };
+const USUAL = { sidebar: 232, details: 58 };
 /** @type {Column[]} */
-const COLUMNS = ['nav', 'pane'];
+const COLUMNS = ['sidebar', 'details'];
 
 /** What you chose; 0 for the usual width. @type {Record<Column, number>} */
-const chosen = { nav: 0, pane: 0 };
+const chosen = { sidebar: 0, details: 0 };
 
 function space() {
   const { left } = $('main').getBoundingClientRect();
@@ -22,7 +22,7 @@ function space() {
 
 /** Leaves room for the other columns. @param {Column} column @returns {[least: number, most: number]} */
 function limits(column) {
-  if (column === 'nav') return [170, Math.min(480, Math.floor(innerWidth * 0.4))];
+  if (column === 'sidebar') return [170, Math.min(480, Math.floor(innerWidth * 0.4))];
   const { width } = space();
   const least = Math.ceil((340 / width) * 100);
   const most = Math.floor(100 - (300 / width) * 100);
@@ -41,9 +41,9 @@ function layOut() {
   /** @param {string} name @param {string | 0} value */
   const set = (name, value) =>
     value ? style.setProperty(name, value) : style.removeProperty(name);
-  set('--nav', chosen.nav && `${chosen.nav}px`);
-  set('--pane', chosen.pane && `${chosen.pane}fr`);
-  set('--list', chosen.pane && `${100 - chosen.pane}fr`);
+  set('--nav', chosen.sidebar && `${chosen.sidebar}px`);
+  set('--pane', chosen.details && `${chosen.details}fr`);
+  set('--list', chosen.details && `${100 - chosen.details}fr`);
   for (const column of COLUMNS) {
     const [least, most] = limits(column);
     const divider = $(`${column}size`);
@@ -56,9 +56,9 @@ function layOut() {
   }
 }
 
-/** @param {{nav?: number, pane?: number}} widths */
-export function useWidths({ nav = 0, pane = 0 }) {
-  Object.assign(chosen, { nav, pane });
+/** @param {import('./types.js').Layout} widths */
+export function useWidths({ sidebar = 0, details = 0 }) {
+  Object.assign(chosen, { sidebar, details });
   layOut();
 }
 
@@ -78,7 +78,7 @@ export function setUpColumns() {
       if (!step) return;
       event.preventDefault();
       // the details are to the right of their divider, so they grow as it moves left
-      const change = column === 'nav' ? step * 16 : step * -2;
+      const change = column === 'sidebar' ? step * 16 : step * -2;
       resize(column, current(column) + change);
       keep();
     });
@@ -89,7 +89,7 @@ export function setUpColumns() {
 
 /** @param {Column} column */
 const current = (column) =>
-  column === 'nav'
+  column === 'sidebar'
     ? $('nav').offsetWidth
     : ($('pane').offsetWidth / space().width) * 100;
 
@@ -107,7 +107,7 @@ function drag(column, divider, start, keep) {
     moved = true;
     const { left, width } = space();
     const share = (1 - (event.clientX - left) / width) * 100;
-    resize(column, column === 'nav' ? event.clientX : share);
+    resize(column, column === 'sidebar' ? event.clientX : share);
   };
   const stop = () => {
     divider.classList.remove('on');

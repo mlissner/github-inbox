@@ -42,7 +42,7 @@ const SHORTCUTS = {
   j: () => step(1),
   k: () => step(-1),
   e: () => onTargets('done'),
-  m: () => onTargets('unsub'),
+  m: () => onTargets('unsubscribe'),
   u: () => onTargets('unread'),
   s: snooze,
   x: () => {
@@ -54,7 +54,7 @@ const SHORTCUTS = {
   '?': () => $as('help', HTMLDialogElement).showModal(),
 };
 
-/** @param {'done' | 'unsub' | 'unread'} action */
+/** @param {'done' | 'unsubscribe' | 'unread'} action */
 function onTargets(action) {
   const ids = targets();
   if (ids.length) act(action, ids);
@@ -74,7 +74,7 @@ function snooze() {
 /** Opens the next or the previous thread. @param {1 | -1} by */
 function step(by) {
   if (state.view === 'rules') return;
-  const ids = listed().map((thread) => thread.item.i);
+  const ids = listed().map((thread) => thread.item.id);
   const at = ids.indexOf(currentId());
   const id = ids[Math.max(0, Math.min(ids.length - 1, at + by))];
   if (!id) return;

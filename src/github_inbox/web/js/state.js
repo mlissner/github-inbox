@@ -2,23 +2,31 @@
  * Everything the page knows. The rest of the page reads it, changes it through the
  * functions here or in actions.js, then calls redraw().
  *
- * @import {Box, Item, Mark, Meta, Rules, Tab, Thread, Update} from './types.js'
+ * @import {Box, Item, Mark, Status, Rules, Tab, Thread, Update} from './types.js'
  */
 import { judge } from './judge.js';
+import { UNMARKED } from './marks.js';
 import { iso } from './time.js';
 
 export const PAGE_SIZE = 100;
 
 export const state = {
   // from the server
-  /** @type {Meta} */
-  meta: { me: '', at: '', repos: [] },
+  /** @type {Status} */
+  status: {
+    login: '',
+    synced_at: '',
+    syncing: false,
+    loading: 0,
+    warning: '',
+    repos: [],
+  },
   /** @type {Map<string, Item>} */
   items: new Map(),
   /** @type {Map<string, Mark>} */
   marks: new Map(),
   /** @type {Rules} */
-  rules: { def: {}, repos: {} },
+  rules: { defaults: {}, repos: {} },
   /** @type {Map<string, string>} */
   pictures: new Map(),
   ready: false,
@@ -62,18 +70,24 @@ export function rejudge(now = iso(Date.now())) {
   const old = byId;
   threads = [...state.items.values()]
     .map((item) =>
-      judge(item, state.marks.get(item.i), state.rules, state.meta.me, now),
+      judge(
+        item,
+        state.marks.get(item.id) ?? UNMARKED,
+        state.rules,
+        state.status.login,
+        now,
+      ),
     )
     .sort((a, b) => (a.at < b.at ? 1 : -1));
-  byId = new Map(threads.map((thread) => [thread.item.i, thread]));
-  return threads.some((thread) => thread.box !== old.get(thread.item.i)?.box);
+  byId = new Map(threads.map((thread) => [thread.item.id, thread]));
+  return threads.some((thread) => thread.box !== old.get(thread.item.id)?.box);
 }
 
 /** The threads the repository and the search leave. */
 export function matching() {
   const words = state.query.toLowerCase().split(/\s+/).filter(Boolean);
   return threads.filter(({ item }) => {
-    if (state.repo && item.r !== state.repo) return false;
+    if (state.repo && item.repo !== state.repo) return false;
     if (!words.length) return true;
     const text = searchable(item);
     return words.every((word) => text.includes(word));
@@ -82,12 +96,12 @@ export function matching() {
 
 /** @param {Item} item */
 function searchable(item) {
-  const events = item.ev.flatMap((event) => [
-    event.w,
-    event.x,
-    ...(event.il ?? []).flatMap((note) => [note.p, note.x]),
+  const events = item.events.flatMap((event) => [
+    event.actor,
+    event.text,
+    ...event.code_comments.flatMap((note) => [note.path, note.text]),
   ]);
-  return [item.t, `${item.r}#${item.n}`, item.b, item.a, ...events]
+  return [item.title, item.id, item.description, item.author, ...events]
     .join(' ')
     .toLowerCase();
 }
@@ -114,23 +128,23 @@ export function takeIn(update, unsent) {
     state.items = new Map();
     state.marks = new Map([...state.marks].filter(([id]) => unsent.marks.has(id)));
   }
-  for (const item of update.items) state.items.set(item.i, item);
-  for (const id of update.gone) state.items.delete(id);
-  for (const [id, mark] of Object.entries(update.threads)) {
+  for (const item of update.threads) state.items.set(item.id, item);
+  for (const id of update.removed) state.items.delete(id);
+  for (const [id, mark] of Object.entries(update.states)) {
     if (!unsent.marks.has(id)) state.marks.set(id, mark);
   }
   const newRules =
     !unsent.rules && JSON.stringify(update.rules) !== JSON.stringify(state.rules);
   if (newRules) state.rules = update.rules;
-  state.meta = update.meta;
-  state.pictures = new Map(Object.entries(update.pics));
+  state.status = update.status;
+  state.pictures = new Map(Object.entries(update.avatars));
   state.ready = true;
   state.trouble = '';
 
   const touched = [
-    ...update.items.map((item) => item.i),
-    ...update.gone,
-    ...Object.keys(update.threads),
+    ...update.threads.map((item) => item.id),
+    ...update.removed,
+    ...Object.keys(update.states),
   ];
   const all = update.full || newRules;
   const list = all || touched.length > 0;

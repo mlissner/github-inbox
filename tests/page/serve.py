@@ -11,71 +11,76 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 sys.path.insert(0, str(Path(__file__).parents[2] / "src"))
 from github_inbox.access import Access, make_ticket
 from github_inbox.engine import Engine
-from github_inbox.feed import now
 from github_inbox.github import GitHub
+from github_inbox.inbox import Entry
+from github_inbox.model import Notification, SavedState, Thread, utc_now
 from github_inbox.server import make_server
 from github_inbox.store import Store
 
 type Line = dict[str, Any]
 
 
-def answer(**line: object) -> None:
+def answer(line: Line) -> None:
     print(json.dumps(line), flush=True)
 
 
-def fill(store: Store, start: Line) -> None:
-    """Save the starting data as an earlier run of the app would have."""
-    me: str = start["me"]
-    items: list[Line] = start["items"]
-    marks: dict[str, Line] = start["threads"]
-    store.write(
-        ("config", "me", {"login": me, "names": [me]}),
-        ("config", "synced", now()),
-        *(
-            ("item", i["i"], {"item": i, "note": {}, "built": [i["u"], time.time()]})
-            for i in items
-        ),
-        *(("state", i, mark) for i, mark in marks.items()),
+def entry(thread: Thread, state: SavedState) -> Entry:
+    note = Notification(
+        id=thread["id"],
+        repo=thread["repo"],
+        subject=thread["subject"],
+        title=thread["title"],
+        api_url="",
+        reason="subscribed",
+        updated_at=thread["version"],
+        last_read_at="",
+        unread=True,
+        done=False,
     )
+    return Entry(note, thread, state, fetched=time.time())
+
+
+def fill(engine: Engine, start: Line) -> None:
+    """Save the starting data as a sync would have."""
+    threads = cast(list[Thread], start["threads"])
+    states: dict[str, Line] = start["states"]
+    for thread in threads:
+        engine.inbox.add(entry(thread, SavedState(**states.get(thread["id"], {}))))
+    engine.inbox.save(*(thread["id"] for thread in threads))
+    engine.inbox.save_config(login=start["login"], synced_at=utc_now())
 
 
 def arrive(engine: Engine, news: Line) -> None:
-    items: list[Line] = news.get("items", [])
-    gone: list[str] = news.get("gone", [])
-    with engine.cv:
-        for item in items:
-            engine.items[item["i"]] = item
-        for i in gone:
-            del engine.items[i]
-        engine.warn = news.get("warn", engine.warn)
-        if news:
-            engine.touch(*(("item", i) for i in [*(it["i"] for it in items), *gone]))
+    inbox = engine.inbox
+    for thread in cast(list[Thread], news.get("threads", [])):
+        old = inbox.entry(thread["id"])
+        inbox.add(entry(thread, old.state if old else SavedState()))
+        inbox.save(thread["id"])
+    if removed := cast(list[str], news.get("removed", [])):
+        inbox.remove(*removed)
+    if "warning" in news:
+        inbox.set_status(warning=news["warning"])
 
 
 def main() -> None:
     start: Line = json.loads(sys.stdin.readline())
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         store = Store(Path(folder) / "inbox.db")
-        fill(store, start)
         # the engine is never started, so it asks GitHub nothing
         engine = Engine(GitHub("no token"), store)
+        fill(engine, start)
         access = Access()
         server = make_server(engine, access, 0)
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        answer(address=f"{server.origin}/#ticket={make_ticket(access.secret)}")
+        answer({"address": f"{server.origin}/#ticket={make_ticket(access.secret)}"})
         for line in sys.stdin:
             arrive(engine, json.loads(line))
-            answer(
-                threads=engine.state,
-                rules=engine.rules,
-                layout=engine.layout,
-                sync_asked=engine.sync_asked,
-            )
+            answer({**engine.view(), "sync_asked": engine._sync_asked})
         store.close()
 
 

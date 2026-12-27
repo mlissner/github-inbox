@@ -51,10 +51,10 @@ test('a ticket is traded for a key before anything else, and leaves the address'
     stored: 'old',
     answers: { '/api/session': [200, { key: 'new' }] },
   });
-  await Promise.all([page.post('sync'), page.post('open', { id: 'a' })]);
+  await Promise.all([page.post('sync'), page.post('refresh', { id: 'a' })]);
   assert.deepEqual(
     page.asked.map(([url]) => url),
-    ['/api/session', '/api/sync', '/api/open'],
+    ['/api/session', '/api/sync', '/api/refresh'],
   );
   assert.equal(page.asked[0][1].body, '{"ticket":"t1"}');
   assert.equal(page.headers().get('Authorization'), 'Bearer new');
@@ -81,8 +81,8 @@ test('an old tab picks up the key of a new one', async () => {
 
 test('errors say whether the page is signed out', async () => {
   const page = await open('', {
-    answers: { '/api/sync': [403, {}], '/api/open': [503, {}] },
+    answers: { '/api/sync': [403, {}], '/api/refresh': [503, {}] },
   });
   await assert.rejects(page.post('sync'), { signedOut: true });
-  await assert.rejects(page.post('open'), { signedOut: false });
+  await assert.rejects(page.post('refresh'), { signedOut: false });
 });

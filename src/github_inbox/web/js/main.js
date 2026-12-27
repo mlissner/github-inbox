@@ -39,7 +39,7 @@ box.addEventListener('input', () => {
 });
 
 $('syncnow').addEventListener('click', () => {
-  state.meta.syncing = true;
+  state.status.syncing = true;
   drawStatus();
   post('sync').catch(() => say('The sync could not be started.'));
 });

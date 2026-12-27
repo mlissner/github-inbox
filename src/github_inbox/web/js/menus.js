@@ -55,19 +55,19 @@ export function openSnooze(opener, ids) {
  * @param {ThreadEvent} event
  */
 export function openRuleMenu(opener, item, event) {
-  const repo = shortRepo(item.r);
-  const kinds = [...kindsOf(event), ...(event.b ? ['bots'] : [])];
+  const repo = shortRepo(item.repo);
+  const kinds = [...kindsOf(event), ...(event.bot ? ['bots'] : [])];
   openPopover(
     opener,
     `Rules in ${repo}`,
     kinds.flatMap((key) => {
       const kind = kindOf(key);
-      const current = levelFor(state.rules, item.r, key);
+      const current = levelFor(state.rules, item.repo, key);
       /** @param {string} level @param {string} label */
       const choose = (level, label) => {
         closePopover();
-        setRules(item.r, { [key]: level });
-        const undo = () => setRules(item.r, { [key]: current });
+        setRules(item.repo, { [key]: level });
+        const undo = () => setRules(item.repo, { [key]: current });
         say(`${kind.name} in ${repo}: ${label.toLowerCase()}`, undo);
       };
       return [

@@ -28,10 +28,10 @@ export function drawDetails() {
     return;
   }
   const { item } = thread;
-  const same = pane.dataset.id === item.i;
+  const same = pane.dataset.id === item.id;
   const unfolded = same ? foldState(pane) : new Map();
   const scroll = same ? pane.scrollTop : 0;
-  pane.dataset.id = item.i;
+  pane.dataset.id = item.id;
   pane.replaceChildren(
     ...present([toolbar(item), heading(item), reason(thread), ...activity(thread)]),
   );
@@ -49,7 +49,7 @@ const foldState = (pane) =>
   );
 
 /** @param {string} who */
-const orYou = (who) => (who === state.meta.me ? 'you' : who);
+const orYou = (who) => (who === state.status.login ? 'you' : who);
 
 /* ---------- the top ---------- */
 
@@ -59,7 +59,7 @@ function toolbar(item) {
   return h(
     'div',
     { class: 'pbar' },
-    actionButtons([item.i], 'details'),
+    actionButtons([item.id], 'details'),
     url &&
       link(
         url,
@@ -89,12 +89,12 @@ function heading(item) {
     h(
       'p',
       { class: 'sub' },
-      `${item.r}, ${kindWord(item)}${item.n ? ` #${item.n}` : ''}`,
+      `${item.repo}, ${kindWord(item)}${item.number ? ` #${item.number}` : ''}`,
     ),
     h(
       'h2',
       { tabindex: -1, data: { focus: 'details:title' } },
-      link(item.url, {}, h('bdi', {}, item.t)),
+      link(item.url, {}, h('bdi', {}, item.title)),
     ),
     h('p', { class: 'sub' }, facts(item)),
   );
@@ -116,33 +116,39 @@ function facts(item) {
   /** @param {string} text @param {import('./dom.js').Props} [props] */
   const add = (text, props) => facts.push(h('span', props, text));
 
-  if (item.st) {
-    const words =
-      STATES[item.st] ?? `${item.st[0].toUpperCase()}${item.st.slice(1)} severity`;
-    const className = `state s-${item.st.split(' ')[0]}`;
+  if (item.state) {
+    const words = STATES[item.state] ?? item.state;
+    const className = `state s-${item.state.split(' ')[0]}`;
     facts.push(h('span', { class: className }, stateIcon(item), h('b', {}, words)));
   }
-  if (item.k === 'pr' || item.k === 'issue') {
-    add(`Opened by ${orYou(item.a)} on ${day(item.c)}`, { title: when(item.c) });
+  if (item.created_at) {
+    add(`Opened by ${orYou(item.author)} on ${day(item.created_at)}`, {
+      title: when(item.created_at),
+    });
   }
-  if (item.files != null) {
-    add(
-      `${count(item.files, 'file')}, ${item.add} added and ${item.rem} removed lines`,
-    );
+  if (item.pull) facts.push(...pullFacts(item.pull));
+  if (item.assignees.length) add(`Assigned to ${item.assignees.map(orYou).join(', ')}`);
+  if (item.labels.length) add(`Labels: ${item.labels.join(', ')}`);
+  return facts;
+}
+
+/** @param {import('./types.js').Pull} pull */
+function pullFacts({ files, additions, deletions, checks, conflicts, reviewers }) {
+  const size = `${count(files, 'file')}, ${additions} added and ${deletions} removed lines`;
+  const facts = [h('span', {}, size)];
+  if (checks?.state === 'failing') {
+    const names = checks.failed.slice(0, 3).join(', ');
+    const props = { class: 's-failed', title: checks.failed.join(', ') };
+    facts.push(h('span', props, `Checks failing: ${names}`));
+  } else if (checks) {
+    const className = checks.state === 'passing' ? 's-open' : 's-running';
+    facts.push(h('span', { class: className }, `Checks ${checks.state}`));
   }
-  if (item.ci) {
-    const { s: result, f: failed } = item.ci;
-    if (result === 'failing') {
-      const names = failed.slice(0, 3).join(', ');
-      add(`Checks failing: ${names}`, { class: 's-failed', title: failed.join(', ') });
-    } else {
-      add(`Checks ${result}`, { class: result === 'passing' ? 's-open' : 's-medium' });
-    }
+  if (conflicts) facts.push(h('span', { class: 's-failed' }, 'Has merge conflicts'));
+  if (reviewers.length) {
+    const names = reviewers.map(orYou).join(', ');
+    facts.push(h('span', {}, `Waiting for review from ${names}`));
   }
-  if (item.conf) add('Has merge conflicts', { class: 's-failed' });
-  if (item.rq?.length) add(`Waiting for review from ${item.rq.map(orYou).join(', ')}`);
-  if (item.as.length) add(`Assigned to ${item.as.map(orYou).join(', ')}`);
-  if (item.lb.length) add(`Labels: ${item.lb.map((label) => label.n).join(', ')}`);
   return facts;
 }
 
@@ -157,9 +163,9 @@ function reason({ item, box, lead }) {
     : did + (lead.event ? ` on ${day(lead.event.at)}` : '');
   const sentences = [
     connection(item),
-    item.raw
+    item.loading
       ? 'Fetching the details from GitHub.'
-      : item.k === 'gh' &&
+      : isBare(item) &&
         'GitHub gives only the title and reason for this one, so open it there for the rest.',
     hidden && `Latest: ${did}.`,
     ruleSentence(item, lead),
@@ -174,25 +180,28 @@ function reason({ item, box, lead }) {
       `${sentences.filter(Boolean).join(' ')} `,
       h(
         'button',
-        { data: { focus: 'details:rules' }, onclick: () => showRules(item.r) },
+        { data: { focus: 'details:rules' }, onclick: () => showRules(item.repo) },
         'Change rules',
       ),
     ),
   );
 }
 
+/** Nothing is known but what the notification says. @param {Item} item */
+const isBare = (item) => !item.state && !item.events.some((event) => event.text);
+
 /** @param {Item} item */
 function connection(item) {
-  if (item.rel.length) {
-    return `You’re connected because ${item.rel.map((how) => CONNECTION[how]).join(', ')}.`;
+  if (item.relations.length) {
+    return `You’re connected because ${item.relations.map((how) => CONNECTION[how]).join(', ')}.`;
   }
-  if (item.k !== 'issue' && item.k !== 'pr') return '';
-  return `You have no part in this thread; it shows because you follow ${shortRepo(item.r)}.`;
+  if (!item.created_at) return ''; // not known
+  return `You have no part in this thread; it shows because you follow ${shortRepo(item.repo)}.`;
 }
 
 /** The rule that let the thread in or kept it out. @param {Item} item @param {Thread['lead']} lead */
 function ruleSentence(item, lead) {
-  const byBot = lead.event?.b && !botsReach(item, state.rules);
+  const byBot = lead.event?.bot && !botsReach(item, state.rules);
   const key = byBot ? 'bots' : lead.kind;
   if (!key || !hasRule(key)) return '';
   const kind = kindOf(key);
@@ -202,8 +211,8 @@ function ruleSentence(item, lead) {
     ['mine', 'only mine'],
     ['off', 'off'],
   ]);
-  const level = words.get(levelFor(state.rules, item.r, kind.key));
-  return `Rule for “${kind.name}” in ${shortRepo(item.r)}: ${level}.`;
+  const level = words.get(levelFor(state.rules, item.repo, kind.key));
+  return `Rule for “${kind.name}” in ${shortRepo(item.repo)}: ${level}.`;
 }
 
 /* ---------- what happened ---------- */
@@ -215,44 +224,51 @@ const TALK = [
   'changes_requested',
   'review_comment',
   'security',
-  'ci_failed',
+  'run_failed',
 ];
 /** Kinds that say nothing by themselves, so the description is worth showing with them. */
 const WORDLESS = ['review_requested', 'assigned', 'ready', 'merged', 'closed'];
 
 /** @param {ThreadEvent} event */
-const isOpening = (event) => event.k.startsWith('opened');
+const isOpening = (event) => event.kind.startsWith('opened');
 
 /** @param {Thread} thread */
 function activity({ item, box, shown }) {
-  const { me } = state.meta;
+  const { login: me } = state.status;
   const reasons = new Set(shown.map((hit) => hit.event));
-  const main = item.ev.filter(
-    (event) => reasons.has(event) || (TALK.includes(event.k) && !event.old && !event.b),
+  const main = item.events.filter(
+    (event) =>
+      reasons.has(event) || (TALK.includes(event.kind) && !event.context && !event.bot),
   );
-  const rest = item.ev.filter(
-    (event) => !main.includes(event) && event.k !== 'own' && !isOpening(event),
+  const rest = item.events.filter(
+    (event) => !main.includes(event) && !isOpening(event),
   );
   /** @param {ThreadEvent} event */
   const isNew = (event) =>
     box === 'inbox' &&
-    event.w !== me &&
+    event.actor !== me &&
     reasons.has(event) &&
     event.at > state.readBefore;
   return [
     // the description below stands for the opening, when there is one
     ...main
-      .filter((event) => !(isOpening(event) && item.b))
+      .filter((event) => !(isOpening(event) && item.description))
       .map((event) => eventBlock(item, event, isNew(event))),
-    item.b &&
+    item.description &&
       h(
         'details',
         {
           data: { fold: 'description' },
-          open: main.every((event) => isOpening(event) || WORDLESS.includes(event.k)),
+          open: main.every(
+            (event) => isOpening(event) || WORDLESS.includes(event.kind),
+          ),
         },
-        h('summary', {}, `Description by ${orYou(item.a)}, ${day(item.c)}`),
-        markdown(item.b, me),
+        h(
+          'summary',
+          {},
+          `Description by ${orYou(item.author)}, ${day(item.created_at)}`,
+        ),
+        markdown(item.description, me),
       ),
     rest.length > 0 &&
       h(
@@ -261,52 +277,56 @@ function activity({ item, box, shown }) {
         h('summary', {}, 'Other activity: bots, commits, labels and links'),
         rest.map((event) => eventBlock(item, event)),
       ),
-    Boolean(item.more) &&
-      h('p', { class: 'note' }, `${count(item.more ?? 0, 'earlier event')} on GitHub`),
+    item.omitted_events > 0 &&
+      h(
+        'p',
+        { class: 'note' },
+        `${count(item.omitted_events, 'earlier event')} on GitHub`,
+      ),
   ];
 }
 
 /** Kinds whose text belongs in the line that says what happened. */
 const IN_LINE = ['labeled', 'planning', 'renamed'];
 /** Kinds whose text isn't something a person wrote for you to read. */
-const NO_SPEECH = [...IN_LINE, 'xref', 'commits'];
+const NO_SPEECH = [...IN_LINE, 'cross_reference', 'commits'];
 
 /** @param {Item} item @param {ThreadEvent} event @param {boolean} [isNew] */
 function eventBlock(item, event, isNew = false) {
-  const own = event.w === state.meta.me;
+  const own = event.actor === state.status.login;
   const kinds = kindsOf(event);
   const kind = kinds.find((kind) => DIRECT.has(kind)) ?? kinds[0];
   const did = own
     ? ownDeed(item, event)
-    : deed(item, event, kind ?? event.k, state.meta.me);
-  const speech = Boolean(event.x) && !NO_SPEECH.includes(event.k);
-  const notes = event.il ?? [];
+    : deed(item, event, kind ?? event.kind, state.status.login);
+  const speech = Boolean(event.text) && !NO_SPEECH.includes(event.kind);
+  const notes = event.code_comments;
   const large = speech || notes.length > 0;
-  const missing = (event.iln ?? 0) - notes.length;
-  const linksElsewhere = event.k === 'xref';
+  const missing = event.code_comment_count - notes.length;
+  const linksElsewhere = event.kind === 'cross_reference';
   return h(
     'article',
     { class: large ? 'ev' : 'ev min' },
-    face(event.w, large),
+    face(event.actor, large),
     h(
       'div',
       {},
       h(
         'div',
         { class: 'hd' },
-        h('strong', {}, own ? 'You' : event.w),
+        h('strong', {}, own ? 'You' : event.actor),
         h(
           'span',
           {},
-          IN_LINE.includes(event.k) && event.x ? `${did}: ${event.x}` : did,
+          IN_LINE.includes(event.kind) && event.text ? `${did}: ${event.text}` : did,
         ),
-        linksElsewhere && link(event.u, {}, event.x),
-        linksElsewhere ? timeAgo(event.at) : link(event.u, {}, timeAgo(event.at)),
+        linksElsewhere && link(event.url, {}, event.text),
+        linksElsewhere ? timeAgo(event.at) : link(event.url, {}, timeAgo(event.at)),
         isNew && h('span', { class: 'tag' }, 'New'),
         !own && Boolean(kind) && adjustRule(item, event),
       ),
-      event.k === 'commits' && event.x && commitList(event.x),
-      speech && markdown(event.x ?? '', state.meta.me),
+      event.kind === 'commits' && event.text && commitList(event.text),
+      speech && markdown(event.text, state.status.login),
       notes.map(codeNote),
       missing > 0 &&
         h('p', { class: 'note' }, `${count(missing, 'more code comment')} on GitHub`),
@@ -316,7 +336,7 @@ function eventBlock(item, event, isNew = false) {
 
 /** @param {Item} item @param {ThreadEvent} event */
 function adjustRule(item, event) {
-  const name = `event:${event.k}:${event.at}`;
+  const name = `event:${event.kind}:${event.at}`;
   const onclick = () => openRuleMenu(name, item, event);
   return h(
     'button',
@@ -342,22 +362,26 @@ const commitList = (titles) =>
     ),
   );
 
-/** @param {import('./types.js').CodeNote} note */
+/** @param {import('./types.js').CodeComment} note */
 function codeNote(note) {
   /** @param {string} line */
   const change = (line) => ({ '+': 'p', '-': 'm' })[line[0]];
   return h(
     'div',
     { class: 'il' },
-    link(note.u, { class: 'path' }, note.p + (note.l ? `, line ${note.l}` : '')),
-    note.h &&
+    link(
+      note.url,
+      { class: 'path' },
+      note.path + (note.line ? `, line ${note.line}` : ''),
+    ),
+    note.diff &&
       h(
         'pre',
         {},
-        note.h
+        note.diff
           .split('\n')
           .map((line) => h('span', { class: change(line) }, `${line}\n`)),
       ),
-    markdown(note.x, state.meta.me),
+    markdown(note.text, state.status.login),
   );
 }

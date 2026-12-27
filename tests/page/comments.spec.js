@@ -12,9 +12,11 @@ const LABELS = 'Map labels overlap at low zoom';
  */
 async function read(app, comment) {
   const [thread] = inbox();
-  thread.b = '';
-  thread.ev = [event('comment', new Date().toISOString(), { m: 1, x: comment })];
-  await app.open({ items: [thread] });
+  thread.description = '';
+  thread.events = [
+    event('comment', new Date().toISOString(), { mentions_me: true, text: comment }),
+  ];
+  await app.open({ threads: [thread] });
   await app.opener(LABELS).click();
   const shown = app.details.locator('.md');
   await expect(shown).toBeVisible();
@@ -22,6 +24,7 @@ async function read(app, comment) {
 }
 
 test('nothing in a comment runs or loads', async ({ app }) => {
+  app.mayRefuseStyles = true; // none may reach the page, which is checked below
   /** @type {string[]} */
   const outside = [];
   app.page.on('request', (request) => {
@@ -110,7 +113,7 @@ test('links go only to web addresses, in a new tab', async ({ app }) => {
 test('a comment cannot pass for a part of the app', async ({ app }) => {
   const shown = await read(
     app,
-    `<div class="row" id="toast" data-id="acme__atlas__1" data-focus="nav:done" role="alert" tabindex="0">
+    `<div class="row" id="toast" data-id="acme/atlas#1" data-focus="nav:done" role="alert" tabindex="0">
 <button class="btn main">Done</button><mark>@${ME}</mark>
 <form action="https://evil.example"><input name="password"><select><option>x</option></select></form></div>`,
   );
@@ -146,14 +149,22 @@ test('ordinary Markdown looks right', async ({ app }) => {
 test('names and titles are only ever text', async ({ app }) => {
   const [thread] = inbox();
   const html = '<img src=x onerror=alert(1)>';
-  Object.assign(thread, { t: `Title ${html}`, a: 'constructor', lb: [{ n: html }] });
+  Object.assign(thread, {
+    title: `Title ${html}`,
+    author: 'constructor',
+    labels: [html],
+  });
   // a commit's author can have any name, also one that JavaScript objects know
-  thread.ev = [
-    event('commits', new Date().toISOString(), { w: 'constructor', x: html }),
-    event('comment', new Date().toISOString(), { w: '__proto__', x: html, m: 1 }),
-    event('labeled', new Date().toISOString(), { x: `Added ${html}` }),
+  thread.events = [
+    event('commits', new Date().toISOString(), { actor: 'constructor', text: html }),
+    event('comment', new Date().toISOString(), {
+      actor: '__proto__',
+      text: html,
+      mentions_me: true,
+    }),
+    event('labeled', new Date().toISOString(), { text: `Added ${html}` }),
   ];
-  await app.open({ items: [thread] });
+  await app.open({ threads: [thread] });
   await app.opener('Title').click();
   await expect(app.details.getByRole('heading', { name: html })).toBeVisible();
   await expect(app.details).toContainText(`Labels: ${html}`);
