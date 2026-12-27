@@ -1,0 +1,26 @@
+// Which box a thread lands in, and when snoozes end: node tests/logic.test.js
+const L = require('../src/github_inbox/web/logic.js'), assert = require('assert');
+const R = { def: {}, repos: {} };
+const ev=(k,at,o={})=>({k,w:'ann',at,...o}), it=(o)=>({i:'a',r:'x/y.z',n:1,k:'issue',t:'t',st:'open',a:'bob',rel:[],lm:'',lb:[],as:[],ev:[],b:'',...o});
+const J=(i,s,r=R,t='2026-01-10T00:00:00Z')=>L.judge(i,s,r,'sam',t);
+const cm=ev('comment','2026-01-05T00:00:00Z');
+assert.equal(J(it({ev:[cm]})).box,'filtered');
+assert.equal(J(it({ev:[cm],rel:['commented']})).tab,'yours');
+assert.equal(J(it({ev:[cm],rel:['commented'],lm:'2026-01-06T00:00:00Z'})).box,'done');
+assert.equal(J(it({ev:[{...cm,m:1}],rel:['mentioned']})).tab,'needs');
+assert.equal(J(it({ev:[{...cm,b:1}],rel:['commented']})).box,'filtered');
+assert.equal(J(it({ev:[cm]}),null,{def:{},repos:{x_y_z:{comment:'all'}}}).box,'inbox');
+assert.equal(J(it({ev:[cm]}),null,{def:{comment:'all'},repos:{x_y_z:{comment:''}}}).box,'inbox');
+const mine=it({ev:[cm],rel:['commented']}), sn={s:'2026-01-12T00:00:00Z',sa:'2026-01-06T00:00:00Z',r:'2026-01-06T00:00:00Z'};
+assert.equal(J(mine,sn).box,'snoozed');
+const back=J(mine,sn,R,'2026-01-12T00:00:01Z');assert(back.box=='inbox'&&back.woke&&back.unread);
+const more=x=>({...mine,ev:[cm,ev('comment','2026-01-08T00:00:00Z',x)]});
+assert.equal(J(more({}),sn).box,'snoozed'); assert(J(more({m:1}),sn).early);
+const un={x:'2026-01-06T00:00:00Z'};assert.equal(J(more({}),un).box,'unsub');assert.equal(J(more({m:1}),un).box,'inbox');
+const dn={d:'2026-01-06T00:00:00Z'};assert.equal(J(mine,dn).box,'done');assert.equal(J(more({}),dn).box,'inbox');
+const T=L.snoozeTimes(new Date(2026,11,24,0,45)).map(x=>x[1].toDateString());assert.deepEqual(T,['Fri Dec 25 2026','Sun Dec 27 2026','Thu Dec 31 2026','Mon Dec 28 2026','Sun Jan 24 2027']);
+assert.equal(L.snoozeTimes(new Date(2026,11,28,9))[3][1].getDate(),4);
+const month = d => { const [, t] = L.snoozeTimes(new Date(d)).at(-1), x = new Date(t); return `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()} ${x.getHours()}`; };
+assert.equal(month('2026-12-24T01:25:00'), '2027-1-24 8');
+assert.equal(month('2027-01-31T12:00:00'), '2027-2-28 8');
+console.log('ok');

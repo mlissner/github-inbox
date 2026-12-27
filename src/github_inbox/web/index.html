@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GitHub inbox</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <button id="menu" class="icon" aria-label="Show folders and repositories" aria-expanded="false"></button>
+    <h1>GitHub inbox</h1>
+    <label class="search"><span class="sr">Search notifications</span><input id="q" type="search" placeholder="Search titles, people, comments" autocomplete="off"></label>
+    <div class="sync"><span id="fresh" role="status">Loading</span><button id="syncnow" class="btn" title="Syncs by itself about once a minute">Sync Now</button></div>
+  </header>
+  <nav id="nav" aria-label="Folders and repositories"></nav>
+  <main id="main" tabindex="-1">
+    <div id="notice" role="status" hidden></div>
+    <div id="top"></div>
+    <div id="list"><p class="empty">Loading your notifications</p></div>
+  </main>
+  <aside id="pane" aria-label="Notification details" hidden></aside>
+  <div id="navsize" class="size" role="separator" aria-orientation="vertical" aria-label="Sidebar width" aria-controls="nav" tabindex="0" title="Drag to resize, double-click to reset"></div>
+  <div id="panesize" class="size" role="separator" aria-orientation="vertical" aria-label="Details width" aria-controls="pane" tabindex="0" title="Drag to resize, double-click to reset"></div>
+</div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<div id="pop" hidden></div>
+<dialog id="help"><h2>Keyboard shortcuts</h2><dl id="keys"></dl><form method="dialog"><button class="btn">Close</button></form></dialog>
+<script src="vendor/marked.min.js"></script>
+<script src="vendor/purify.min.js"></script>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
