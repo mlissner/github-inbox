@@ -10,7 +10,9 @@ import threading
 import time
 import unittest
 from contextlib import redirect_stderr
+from email.message import Message
 from pathlib import Path
+from typing import override
 from unittest import mock
 
 from fake_github import FakeGitHub, sample
@@ -26,22 +28,23 @@ TOKEN = "gho_a-token-that-must-stay-here"
 
 
 class AccessTest(unittest.TestCase):
-    def setUp(self):
+    @override
+    def setUp(self) -> None:
         self.access = Access()
 
-    def test_a_ticket_works_once(self):
+    def test_a_ticket_works_once(self) -> None:
         ticket = make_ticket(self.access.secret)
         key = self.access.redeem(ticket)
         self.assertTrue(self.access.allows(f"Bearer {key}"))
         self.assertIsNone(self.access.redeem(ticket))
 
-    def test_a_ticket_expires(self):
+    def test_a_ticket_expires(self) -> None:
         ticket = make_ticket(self.access.secret)
         later = time.time() + access_module.TICKET_LIFE + 1
         with mock.patch.object(access_module.time, "time", return_value=later):
             self.assertIsNone(self.access.redeem(ticket))
 
-    def test_other_tickets_are_refused(self):
+    def test_other_tickets_are_refused(self) -> None:
         expires, nonce, signature = make_ticket(self.access.secret).split(".")
         for ticket in (
             "",
@@ -55,13 +58,13 @@ class AccessTest(unittest.TestCase):
             with self.subTest(ticket=ticket):
                 self.assertIsNone(self.access.redeem(ticket))
 
-    def test_other_keys_are_refused(self):
+    def test_other_keys_are_refused(self) -> None:
         key = self.access.redeem(make_ticket(self.access.secret))
         for header in (None, "", "Bearer ", key, "Bearer é", f"Bearer {key}x"):
             with self.subTest(header=header):
                 self.assertFalse(self.access.allows(header))
 
-    def test_nothing_survives_a_restart(self):
+    def test_nothing_survives_a_restart(self) -> None:
         ticket = make_ticket(self.access.secret)
         key = self.access.redeem(make_ticket(self.access.secret))
         after = Access()
@@ -71,7 +74,8 @@ class AccessTest(unittest.TestCase):
 
 class ServerTest(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    @override
+    def setUpClass(cls) -> None:
         gh = FakeGitHub()
         cls.addClassCleanup(gh.server.server_close)
         cls.addClassCleanup(gh.server.shutdown)
@@ -80,7 +84,8 @@ class ServerTest(unittest.TestCase):
         api.start()
         cls.addClassCleanup(api.stop)
 
-    def setUp(self):
+    @override
+    def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         store = Store(Path(folder.name) / "inbox.db")
@@ -100,7 +105,13 @@ class ServerTest(unittest.TestCase):
         key = self.access.redeem(make_ticket(self.access.secret))
         self.page = {"Origin": self.origin, "Authorization": f"Bearer {key}"}
 
-    def ask(self, method, path, headers=None, body=None):
+    def ask(
+        self,
+        method: str,
+        path: str,
+        headers: dict[str, str] | None = None,
+        body: str | bytes | None = None,
+    ) -> tuple[int, Message, bytes]:
         """Status, headers and body. The headers are the signed-in page's by default."""
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         try:
@@ -110,10 +121,16 @@ class ServerTest(unittest.TestCase):
         finally:
             c.close()
 
-    def status(self, *args, **kwargs):
-        return self.ask(*args, **kwargs)[0]
+    def status(
+        self,
+        method: str,
+        path: str,
+        headers: dict[str, str] | None = None,
+        body: str | bytes | None = None,
+    ) -> int:
+        return self.ask(method, path, headers, body)[0]
 
-    def raw(self, text):
+    def raw(self, text: str) -> str:
         """Everything that is answered to these bytes, until the server hangs up."""
         with socket.create_connection(("127.0.0.1", self.port), timeout=10) as s:
             s.sendall(text.replace("\n", "\r\n").encode())
@@ -121,11 +138,11 @@ class ServerTest(unittest.TestCase):
 
     # ---- who gets in ----
 
-    def test_listens_on_this_computer_only(self):
+    def test_listens_on_this_computer_only(self) -> None:
         self.assertEqual(self.server.socket.getsockname()[0], "127.0.0.1")
 
-    def test_the_api_needs_the_key(self):
-        strangers = [
+    def test_the_api_needs_the_key(self) -> None:
+        strangers: list[dict[str, str]] = [
             {},
             {"Authorization": "Bearer wrong"},
             {"Cookie": self.page["Authorization"]},
@@ -147,7 +164,7 @@ class ServerTest(unittest.TestCase):
                         self.status("POST", f"/api/{path}", headers, "{}"), 403
                     )
 
-    def test_signing_in(self):
+    def test_signing_in(self) -> None:
         origin = {"Origin": self.origin}
         body = json.dumps({"ticket": make_ticket(self.access.secret)})
         status, headers, answer = self.ask("POST", "/api/session", origin, body)
@@ -161,7 +178,7 @@ class ServerTest(unittest.TestCase):
             with self.subTest(body=bad):
                 self.assertEqual(self.status("POST", "/api/session", origin, bad), 403)
 
-    def test_other_host_names_are_refused(self):
+    def test_other_host_names_are_refused(self) -> None:
         """A website can point its own name here, but the browser still sends it."""
         for host in (
             "evil.example",
@@ -178,7 +195,7 @@ class ServerTest(unittest.TestCase):
                 self.assertEqual(self.status("POST", "/api/sync", headers, "{}"), 403)
         self.assertIn(" 403 ", self.raw("GET / HTTP/1.0\n\n"))
 
-    def test_other_sites_are_refused(self):
+    def test_other_sites_are_refused(self) -> None:
         for origin in (
             "https://evil.example",
             "null",
@@ -192,7 +209,7 @@ class ServerTest(unittest.TestCase):
         del headers["Origin"]
         self.assertEqual(self.status("POST", "/api/sync", headers, "{}"), 403)
 
-    def test_a_browser_gets_no_leave_for_other_sites(self):
+    def test_a_browser_gets_no_leave_for_other_sites(self) -> None:
         """Another site may only send the key's header if the server says so."""
         status, headers, _ = self.ask("OPTIONS", "/api/state")
         self.assertEqual(status, 501)
@@ -202,7 +219,7 @@ class ServerTest(unittest.TestCase):
 
     # ---- what comes back ----
 
-    def test_the_token_never_reaches_the_page(self):
+    def test_the_token_never_reaches_the_page(self) -> None:
         answers = [self.ask("GET", path) for path in [*self.server.pages, "/api/state"]]
         answers += [
             self.ask("POST", f"/api/{path}", body='{"id": {}}')
@@ -225,19 +242,20 @@ class ServerTest(unittest.TestCase):
             self.assertNotIn(TOKEN, str(headers))
             self.assertNotIn(TOKEN.encode(), body)
 
-    def test_the_page_does_not_carry_the_key(self):
+    def test_the_page_does_not_carry_the_key(self) -> None:
         """Anyone on this computer can load it."""
         secrets = [self.page["Authorization"].split()[1], self.access.secret]
         for path in self.server.pages:
             body = self.ask("GET", path, {})[2]
             self.assertFalse([s for s in secrets if s.encode() in body], path)
 
-    def test_every_answer_has_the_protective_headers(self):
+    def test_every_answer_has_the_protective_headers(self) -> None:
+        stranger: dict[str, str] = {}
         for method, path, headers in (
-            ("GET", "/", {}),
+            ("GET", "/", stranger),
             ("GET", "/api/state", self.page),
-            ("GET", "/api/state", {}),
-            ("GET", "/nope", {}),
+            ("GET", "/api/state", stranger),
+            ("GET", "/nope", stranger),
             ("POST", "/api/sync", self.page),
         ):
             with self.subTest(path=path):
@@ -250,7 +268,7 @@ class ServerTest(unittest.TestCase):
 
     # ---- paths ----
 
-    def test_the_page_has_all_its_files(self):
+    def test_the_page_has_all_its_files(self) -> None:
         status, headers, body = self.ask("GET", "/", {})
         self.assertEqual((status, headers.get_content_type()), (200, "text/html"))
         links = re.findall(r'(?:src|href)="([^"]+)"', body.decode())
@@ -262,7 +280,7 @@ class ServerTest(unittest.TestCase):
         kind = self.ask("GET", script, {})[1].get_content_type()
         self.assertEqual(kind, "text/javascript")
 
-    def test_no_other_file_can_be_read(self):
+    def test_no_other_file_can_be_read(self) -> None:
         for path in (
             "/../server.py",
             "/vendor/../../server.py",
@@ -281,7 +299,7 @@ class ServerTest(unittest.TestCase):
 
     # ---- bodies ----
 
-    def test_bodies_that_make_no_sense(self):
+    def test_bodies_that_make_no_sense(self) -> None:
         for body in (
             b"{",
             b"[]",
@@ -293,13 +311,14 @@ class ServerTest(unittest.TestCase):
         ):
             with self.subTest(body=body[:20]):
                 self.assertEqual(self.status("POST", "/api/layout", body=body), 400)
-        for path, body in (
+        nonsense: list[tuple[str, dict[str, object]]] = [
             ("actions", {"action": "done", "threads": {"nope": "2026"}}),
             ("actions", {"action": "done", "threads": 5}),
             ("undo", {"undo": 5}),
             ("rules", {"defaults": {"comment": "loud"}}),
             ("refresh", {}),
-        ):
+        ]
+        for path, body in nonsense:
             with self.subTest(path=path, body=body):
                 status, _, answer = self.ask(
                     "POST", f"/api/{path}", body=json.dumps(body)
@@ -307,11 +326,11 @@ class ServerTest(unittest.TestCase):
                 self.assertEqual(status, 400)
                 self.assertIn("not understood", json.loads(answer)["error"])
 
-    def test_no_body_counts_as_empty(self):
+    def test_no_body_counts_as_empty(self) -> None:
         self.assertEqual(self.status("POST", "/api/sync", body=""), 200)
         self.assertTrue(self.engine._sync_asked)
 
-    def test_body_lengths(self):
+    def test_body_lengths(self) -> None:
         head = f"POST /api/sync HTTP/1.1\nHost: 127.0.0.1:{self.port}\n" + "".join(
             f"{k}: {v}\n" for k, v in self.page.items()
         )
@@ -327,7 +346,7 @@ class ServerTest(unittest.TestCase):
                 more = "" if length else "Connection: close\n"
                 self.assertIn(f" {status} ", self.raw(f"{head}{length}{more}\n"))
 
-    def test_a_refused_body_is_not_taken_for_a_request(self):
+    def test_a_refused_body_is_not_taken_for_a_request(self) -> None:
         inner = f"GET / HTTP/1.1\nHost: 127.0.0.1:{self.port}\n\n"
         for method in ("GET", "POST"):
             with self.subTest(method=method):
@@ -338,7 +357,7 @@ class ServerTest(unittest.TestCase):
                 )
                 self.assertEqual(answer.count("HTTP/1.1 "), 1)
 
-    def test_odd_versions_get_everything(self):
+    def test_odd_versions_get_everything(self) -> None:
         for since in ("", "-1", "x", "²", "9" * 5000):
             with self.subTest(since=since[:9]):
                 path = "/api/state?since=" + since.replace("²", "%C2%B2")
@@ -348,7 +367,7 @@ class ServerTest(unittest.TestCase):
 
     # ---- trouble ----
 
-    def test_a_bug_is_reported_in_the_terminal_not_the_page(self):
+    def test_a_bug_is_reported_in_the_terminal_not_the_page(self) -> None:
         terminal = io.StringIO()
         with (
             redirect_stderr(terminal),
@@ -359,7 +378,7 @@ class ServerTest(unittest.TestCase):
         self.assertNotIn(b"private", body)
         self.assertIn("private", terminal.getvalue())
 
-    def test_stopping_ends_open_connections(self):
+    def test_stopping_ends_open_connections(self) -> None:
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         self.addCleanup(c.close)
         c.request("GET", "/api/state", headers=self.page)
@@ -369,7 +388,7 @@ class ServerTest(unittest.TestCase):
         r = c.getresponse()
         self.assertEqual((r.status, r.headers["Connection"]), (503, "close"))
 
-    def test_two_servers_cannot_share_a_port(self):
+    def test_two_servers_cannot_share_a_port(self) -> None:
         with self.assertRaises(OSError):
             make_server(self.engine, self.access, self.port)
 

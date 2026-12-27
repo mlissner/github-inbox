@@ -11,6 +11,23 @@ concurrency:
 env:
   UV_LOCKED: "1"
 jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: uv run pre-commit run --all-files --show-diff-on-failure
+      - name: Pyrefly must report an error that a comment tries to hide
+        if: ${{ !cancelled() }}
+        run: |
+          echo 'x: int = "a"  # type: ignore  # pyrefly: ignore' > tests/hidden_error.py
+          uv run pyrefly check tests/hidden_error.py | grep bad-assignment
+          rm tests/hidden_error.py
   app:
     strategy:
       fail-fast: false
