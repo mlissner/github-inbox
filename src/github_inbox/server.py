@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 from socketserver import TCPServer
-from typing import Any
+from typing import Any, override
 from urllib.parse import SplitResult, parse_qs, urlsplit
 
 from .access import Access
@@ -87,11 +87,16 @@ def _no_constant(name: str) -> None:
 
 
 class Handler(BaseHTTPRequestHandler):
-    server: "Server"
     protocol_version = "HTTP/1.1"
     server_version, sys_version = "github-inbox", ""
     timeout = IDLE
 
+    @property
+    def app(self) -> "Server":
+        assert isinstance(self.server, Server)
+        return self.server
+
+    @override
     def log_message(self, format: str, *args: object) -> None:
         pass
 
@@ -126,7 +131,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         for name, value in HEADERS.items():
             self.send_header(name, value)
-        if self.unread or self.server.closing:
+        if self.unread or self.app.closing:
             # The rest of an unread body would be taken for the next request.
             self.send_header("Connection", "close")
         self.end_headers()
@@ -135,18 +140,18 @@ class Handler(BaseHTTPRequestHandler):
     # ---- who is asking ----
 
     def check_source(self) -> None:
-        if self.server.closing:
+        if self.app.closing:
             raise Refused(503, "GitHub inbox is stopping.")
-        if self.headers.get("Host") not in self.server.hosts:
-            raise Refused(403, f"Open GitHub inbox at {self.server.origin} instead.")
+        if self.headers.get("Host") not in self.app.hosts:
+            raise Refused(403, f"Open GitHub inbox at {self.app.origin} instead.")
         origin = self.headers.get("Origin")
         if origin is None and self.command == "GET":
             return  # browsers leave it out when a page fetches from its own server
-        if origin != self.server.origin:
+        if origin != self.app.origin:
             raise Refused(403, "Only GitHub inbox's own page can do this.")
 
     def check_key(self) -> None:
-        if not self.server.access.allows(self.headers.get("Authorization")):
+        if not self.app.access.allows(self.headers.get("Authorization")):
             raise Refused(403, "Not signed in. Run github-inbox in your terminal.")
 
     # ---- what they ask ----
@@ -157,8 +162,8 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/state":
                 since = parse_qs(url.query).get("since", [""])[0]
                 known = int(since) if re.fullmatch(r"[0-9]{1,18}", since) else 0
-                return _json(self.server.engine.view(known, wait=LONG_POLL)), JSON
-        elif page := self.server.pages.get(url.path):
+                return _json(self.app.engine.view(known, wait=LONG_POLL)), JSON
+        elif page := self.app.pages.get(url.path):
             return page
         raise Refused(404, "There is nothing here.")
 
@@ -166,7 +171,7 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/session":
             return self.sign_in(self.read_body(limit=1000))
         self.check_key()
-        engine = self.server.engine
+        engine = self.app.engine
         routes: dict[str, Callable[[dict[str, Any]], object]] = {
             "/api/threads": engine.act,
             "/api/rules": engine.set_rules,
@@ -185,7 +190,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def sign_in(self, body: dict[str, Any]) -> Page:
         ticket = body.get("ticket")
-        key = self.server.access.redeem(ticket) if isinstance(ticket, str) else None
+        key = self.app.access.redeem(ticket) if isinstance(ticket, str) else None
         if not key:
             raise Refused(403, "This link was used already or is too old.")
         return _json({"key": key}), JSON
@@ -219,6 +224,7 @@ class Server(ThreadingHTTPServer):
         self.pages = load_pages(files("github_inbox") / "web")
         super().__init__((HOST, port), Handler)
 
+    @override
     def server_bind(self) -> None:
         # Windows: no other program can take over the port.
         if exclusive := getattr(socket, "SO_EXCLUSIVEADDRUSE", None):
@@ -232,6 +238,7 @@ class Server(ThreadingHTTPServer):
             self.hosts.add(HOST)
             self.origin = f"http://{HOST}"
 
+    @override
     def handle_error(self, request: Any, client_address: Any) -> None:
         # A closed tab drops its connection. That is no error.
         if not isinstance(sys.exception(), ConnectionError | TimeoutError):
