@@ -21,12 +21,11 @@ Install from the zip file as shown. `uv tool install git+https://…` fails with
 
 ### Options
 
-| Option          | What it does                                                                       |
-| --------------- | ---------------------------------------------------------------------------------- |
-| `--port 9000`   | Uses another port. The default is 8417, and 0 picks a free one                     |
-| `--no-browser`  | Prints a link and doesn't open the browser. The link works once, within 10 minutes |
-| `--import FILE` | Brings in snoozes, unsubscribes and rules exported from another inbox              |
-| `--version`     | Shows the version                                                                  |
+| Option         | What it does                                                                       |
+| -------------- | ---------------------------------------------------------------------------------- |
+| `--port 9000`  | Uses another port. The default is 8417, and 0 picks a free one                     |
+| `--no-browser` | Prints a link and doesn't open the browser. The link works once, within 10 minutes |
+| `--version`    | Shows the version                                                                  |
 
 ### Using a token instead of `gh`
 
@@ -72,7 +71,7 @@ The app checks GitHub about once a minute while it runs, and at once when you pr
 | Snooze, mark unread, move back to the inbox | Stays here, because GitHub's API has no way to do these                           |
 | Rules                                       | Stay here. A thread that a rule hides is still in GitHub's own inbox              |
 
-Changes are sent about eight seconds after you make them, so that Undo works. A thread is never marked done or read on GitHub if it has activity that this page hasn't shown you yet.
+Changes are sent about eight seconds after you make them, so that Undo works. If you undo a change after that, the thread returns to this inbox but stays done on GitHub, which has no way to take it back. A thread is never marked done or read on GitHub if it has activity that this page hasn't shown you yet.
 
 The inbox covers the last 14 days. Snoozed threads stay until they come back.
 

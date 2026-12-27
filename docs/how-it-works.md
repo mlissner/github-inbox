@@ -9,10 +9,14 @@ GitHub's API
      │
  github.py   makes the requests
      │
- feed.py     turns a notification into an item: who did what, with the comments
+ feed.py     turns a notification into a thread: who did what, with the comments
+     │       timeline.py reads the history of an issue or pull request for it
      │
- engine.py   runs the syncing ─── sync.py    decides what changed on which side
-     │                        └── store.py   keeps everything in one SQLite file
+ engine.py   syncs, sends changes and fetches details
+     │       sync.py decides what changed on which side
+     │
+ inbox.py    holds the threads, what you did with them, and your rules
+     │       store.py saves it all in one SQLite file
      │
  server.py   serves the page and its small API, to this computer only
      │       access.py decides who may use it
@@ -20,13 +24,13 @@ GitHub's API
  web/        the page: decides which items to show, where, and why
 ```
 
-`cli.py` starts all of this, and `instance.py` makes sure that only one copy runs for each data folder. Everything is in [`src/github_inbox`](../src/github_inbox).
+`cli.py` starts all of this, and `instance.py` makes sure that only one copy runs for each data folder. `model.py` describes the data they pass around, and what the page receives. Everything is in [`src/github_inbox`](../src/github_inbox).
 
 The Python side reports what happened in each thread. The page decides what that means to you: which rule lets an event in, which section a thread belongs to, and how its row reads. A rule therefore takes effect at once, without asking GitHub again.
 
 ## Getting notifications
 
-GitHub's notifications list says little: a title, a reason and a time. For each thread that changed, the app then reads its timeline, its code comments, and for pull requests its checks and reviewers. That can take several requests, so the list is shown first and details fill in as they arrive.
+GitHub's notifications list says little: a title, a reason and a time. For each thread that changed, the app then reads its timeline, its code comments, and for pull requests its checks and reviewers. That can take several requests, so the list is shown first and details fill in as they arrive. Threads that are already done get theirs only when you open them.
 
 - **Checking for changes** uses a conditional request, which GitHub doesn't count against your hourly limit when nothing has changed. The app never asks more often than GitHub's `X-Poll-Interval` header allows. It also does a full sync every five minutes, in case that check misses something.
 - **Limits**: background loading stops when fewer than 300 requests are left in the hour, because your other tools share the same limit.
@@ -36,10 +40,12 @@ GitHub's notifications list says little: a title, a reason and a time. For each 
 
 For each thread the app keeps two records:
 
-- **state**: what you did here
-- **base**: what GitHub was last known to say
+- `SavedState`: what you did here
+- `Known`: what GitHub was last known to say
 
-Comparing them shows which side changed. If GitHub now differs from the base, the change was made on GitHub, and it is applied here. If the state differs from the base, the change was made here, and it is sent there. With only one record, the two cases would look the same. This logic is in `sync.py`, which has no network code, so it can be tested by itself.
+Comparing them shows which side changed. If GitHub's answer now differs from what was known, the change was made on GitHub, and it is applied here. If your state goes further than what was known, the change was made here, and it is sent there. With only one record, the two cases would look the same. This logic is in `sync.py`, which has no network code, so it can be tested by itself.
+
+A notification's `updated_at` serves as its version. The page sends the version that was on screen along with each action, so that Done covers only what you could see. Comparing versions also avoids relying on this computer's clock, which may not agree with GitHub's.
 
 | Action          | Sent to GitHub as                                                   |
 | --------------- | ------------------------------------------------------------------- |
@@ -53,14 +59,14 @@ Some choices here aren't obvious:
 - **Unsubscribe ignores the thread and doesn't delete the subscription.** In a repository you watch, a thread without a subscription still notifies you. An ignored one doesn't, until you comment or someone mentions you.
 - **Snooze, unread and rules stay here.** GitHub's API can't snooze a thread or mark it unread. Rules only hide threads: marking them done on GitHub would lose them everywhere because of a display setting.
 - **Unsubscribing on GitHub shows up late.** The notifications list doesn't include subscriptions, and asking takes one request per thread. The app asks about each thread every 12 hours.
-- **Changes wait eight seconds**, so that Undo can cancel them before GitHub hears about them. Changes still waiting when you stop the app are sent then.
+- **Changes wait eight seconds**, so that Undo can cancel them before GitHub hears about them. Changes still waiting when you stop the app are sent then. If you undo after a thread was marked done on GitHub, it returns to this inbox only.
 - **GitHub's list can lag behind a change.** For two minutes after sending one, the app doesn't take a contradiction in the list as a new change made on GitHub.
 
 ### Rules that must hold
 
 A change to the sync code must keep these, and the tests check them:
 
-1. A thread with activity that the page hasn't shown is never marked done or read on GitHub. Before sending either, the app asks GitHub whether the thread has changed since, and syncs first if it has.
+1. A thread with activity that you haven't been shown is never marked done or read on GitHub. Before sending either, the app asks GitHub for the thread's version again, and if it is newer, syncs and sends nothing.
 2. A change is sent once. What came from GitHub is never sent back to it.
 3. A change that couldn't be sent is kept and tried again. If GitHub refuses it for good, the page says so and the change stays here only.
 4. A snoozed thread stays until it comes back, even when it is older than the 14 days that the inbox covers.
@@ -72,7 +78,7 @@ The app holds text from private repositories and a login that can change them, s
 - It listens on `127.0.0.1` only, so other computers can't connect.
 - It refuses requests with another `Host` header, which stops a website from reaching it through a domain name that points at your computer. It also refuses requests that another site's page sends, going by the `Origin` header.
 - All data needs a key, which the page gets by signing in. The page's own files don't, because they are public code.
-- The GitHub token stays in the Python program. The page never receives it.
+- The GitHub token stays in the Python program. The page never receives it. It is sent only over HTTPS, and never follows a redirect to another site.
 
 Signing in works like this. The launcher opens an address that ends in a ticket, and the page trades that ticket for the key, which it sends with every request. A ticket works once and for 10 minutes, because other users of the computer may see the address in the list of running programs. The key isn't a cookie, because browsers send a cookie to every local web server, whatever its port. The key and the secret behind the tickets are new each time the app starts.
 
@@ -87,3 +93,5 @@ Comments are written by other people, so the page treats them as untrusted. DOMP
 ## The page
 
 The page asks the server for everything that changed since the version it has. The server holds that request until something does, so updates appear without polling. If the app restarts, the page notices and loads everything again.
+
+[The page's own README](../src/github_inbox/web/README.md) describes its code.
