@@ -44,6 +44,13 @@ class Store:
             path.chmod(0o600)
         self._lock = threading.Lock()
         self._db = sqlite3.connect(path, check_same_thread=False)
+        try:
+            self._prepare()
+        except sqlite3.Error:
+            self._db.close()  # Windows can't move or delete a file that is open
+            raise
+
+    def _prepare(self) -> None:
         self._db.execute("PRAGMA journal_mode = WAL")
         with self._db:
             if self._db.execute("PRAGMA user_version").fetchone()[0] != FORMAT:

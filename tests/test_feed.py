@@ -1,7 +1,7 @@
 """Building threads from notifications."""
 
 import unittest
-from typing import Any
+from typing import Any, override
 
 from fake_github import ME, FakeGitHub, Raw, at, said, sample
 from support import event, notification
@@ -12,6 +12,7 @@ from github_inbox.model import Notification, Thread
 
 
 class Building(unittest.TestCase):
+    @override
     def setUp(self) -> None:
         self.gh = FakeGitHub()
         self.addCleanup(self.gh.stop)

@@ -7,7 +7,7 @@ empty string means "not set".
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal, NotRequired, TypedDict
+from typing import Any, Literal, TypedDict
 
 ThreadKind = Literal["issue", "pull", "run", "release", "other"]
 Relation = Literal[
@@ -122,11 +122,6 @@ class State(TypedDict):
 class Rules(TypedDict):
     defaults: dict[str, str]
     repos: dict[str, dict[str, str]]
-
-
-class RulesPatch(TypedDict):
-    defaults: NotRequired[dict[str, str]]
-    repos: NotRequired[dict[str, dict[str, str]]]
 
 
 def make_event(kind: str, actor: str, at: str, text: str = "", url: str = "") -> Event:

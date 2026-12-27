@@ -8,7 +8,7 @@ import time
 import urllib.error
 import urllib.request
 from email.message import Message
-from typing import Any
+from typing import Any, override
 from urllib.parse import urlsplit
 
 from .model import Notification
@@ -33,6 +33,7 @@ class GitHubError(Exception):
 class _SameHostRedirects(urllib.request.HTTPRedirectHandler):
     """urllib sends the token along wherever a redirect points, so stay on the API."""
 
+    @override
     def redirect_request(
         self,
         req: urllib.request.Request,

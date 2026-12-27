@@ -16,7 +16,7 @@ from . import sync
 from .feed import ACTIVITY_DAYS, ThreadBuilder, outline
 from .github import GitHub, GitHubError, find_token
 from .inbox import Entry, Inbox
-from .model import Notification, RulesPatch, SavedState, shift, utc_now
+from .model import Notification, SavedState, shift, utc_now
 from .store import Store
 from .sync import Change
 
@@ -75,7 +75,7 @@ class Engine:
             self._send_later(answer["states"])
             return answer
 
-    def set_rules(self, patch: RulesPatch) -> None:
+    def set_rules(self, patch: dict[str, Any]) -> None:
         self.inbox.set_rules(patch)
 
     def set_layout(self, patch: dict[str, float]) -> None:

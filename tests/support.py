@@ -6,7 +6,7 @@ import unittest
 from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
-from typing import Any, cast
+from typing import Any, cast, override
 
 from fake_github import FakeGitHub, sample
 
@@ -46,6 +46,7 @@ def event(
 class EngineTest(unittest.TestCase):
     """An engine on a stand-in GitHub. Tests drive it step by step, with no waiting."""
 
+    @override
     def setUp(self) -> None:
         self.gh = FakeGitHub()
         self.addCleanup(self.gh.stop)

@@ -18,7 +18,6 @@ from .model import (
     Known,
     Notification,
     Rules,
-    RulesPatch,
     SavedState,
     State,
     Thread,
@@ -189,7 +188,8 @@ class Inbox:
             self.save(*present)
             return {"states": self._describe(present)}
 
-    def set_rules(self, patch: RulesPatch) -> None:
+    def set_rules(self, patch: dict[str, Any]) -> None:
+        """Merge {"defaults": {kind: level}, "repos": {repo: {kind: level}}} in."""
         defaults, repos = patch.get("defaults", {}), patch.get("repos", {})
         for levels in [defaults, *repos.values()]:
             if not all(

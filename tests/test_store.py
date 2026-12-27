@@ -5,12 +5,14 @@ import stat
 import tempfile
 import unittest
 from pathlib import Path
+from typing import override
 from unittest import mock
 
 from github_inbox.store import Store, data_dir
 
 
 class StoreTest(unittest.TestCase):
+    @override
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

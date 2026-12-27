@@ -7,6 +7,7 @@ import time
 import unittest
 from collections.abc import Callable
 from pathlib import Path
+from typing import override
 from unittest import mock
 
 from fake_github import ME, FakeGitHub, sample
@@ -16,6 +17,7 @@ from github_inbox.github import GitHub, GitHubError, find_token
 
 
 class Requests(unittest.TestCase):
+    @override
     def setUp(self) -> None:
         self.gh = FakeGitHub()
         self.addCleanup(self.gh.stop)
