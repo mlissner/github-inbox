@@ -293,7 +293,10 @@ test.describe('news from GitHub', () => {
 
 test.describe('trouble', () => {
   test('a change that could not be saved is taken back', async ({ app }) => {
+    // the page must be waiting for news, or it would ask for everything again anyway
+    const waiting = app.page.waitForRequest(/since=[1-9]/);
     await app.open();
+    await waiting;
     await app.page.route('**/api/threads', (route) => route.fulfill({ status: 500 }));
     await app.row(LABELS).hover();
     await app.page.getByRole('button', { name: `Done: ${LABELS}` }).click();
