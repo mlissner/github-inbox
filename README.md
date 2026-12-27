@@ -6,14 +6,14 @@ It runs on your own computer (Mac, Windows or Linux) and opens in your browser. 
 
 ## Install
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/), git, and GitHub's [command line tool](https://cli.github.com), signed in with `gh auth login`.
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and GitHub's [command line tool](https://cli.github.com), signed in with `gh auth login`.
 
 ```
-uv tool install git+https://github.com/mlissner/github-inbox
+uv tool install https://github.com/mlissner/github-inbox/archive/refs/heads/main.zip
 github-inbox
 ```
 
-The second command starts the app and opens it in your browser. Leave it running, and stop it with Ctrl+C. To update, run `uv tool upgrade github-inbox`.
+The second command starts the app and opens it in your browser. Leave it running, and stop it with Ctrl+C. To update, run the install command again with `--reinstall --refresh` added.
 
 `github-inbox --help` lists the options. To use a token instead of the `gh` login, set `GITHUB_INBOX_TOKEN` to a classic personal access token with the `repo` scope. GitHub's notifications API doesn't accept fine-grained tokens.
 
