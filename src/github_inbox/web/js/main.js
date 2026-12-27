@@ -1,0 +1,79 @@
+/** Starts the page: ties its parts together, then asks the server for the inbox. */
+import { search } from './actions.js';
+import { post } from './api.js';
+import { setUpColumns, useWidths } from './columns.js';
+import { listen } from './connection.js';
+import { drawDetails } from './details.js';
+import { $, focusOn, keepFocus } from './dom.js';
+import { icon } from './icons.js';
+import { setUpKeyboard } from './keyboard.js';
+import { drawList } from './list.js';
+import { drawNav } from './nav.js';
+import { setUpPopover } from './popover.js';
+import { drawRules } from './rules-page.js';
+import { drawWith, redraw, rejudge, state } from './state.js';
+import { drawStatus, refreshTimes } from './status.js';
+import { say, setUpToast } from './toast.js';
+
+drawWith(({ details = true } = {}) => {
+  const { scrollTop } = $('main');
+  keepFocus(() => {
+    if (details) drawDetails(); // first, as it notices when the open thread is gone
+    drawNav();
+    if (state.view === 'rules') drawRules();
+    else drawList();
+    $('app').classList.toggle('open', Boolean(state.openId));
+    $('app').classList.toggle('menu', state.menuOpen);
+    $('menu').setAttribute('aria-expanded', String(state.menuOpen));
+  });
+  $('main').scrollTop = scrollTop;
+  drawStatus();
+});
+
+/** @type {ReturnType<typeof setTimeout>} */
+let typing;
+const box = /** @type {HTMLInputElement} */ ($('q'));
+box.addEventListener('input', () => {
+  clearTimeout(typing);
+  typing = setTimeout(() => search(box.value.trim()), 180);
+});
+
+$('syncnow').addEventListener('click', () => {
+  state.meta.syncing = true;
+  drawStatus();
+  post('sync').catch(() => say('The sync could not be started.'));
+});
+
+/** @param {boolean} open */
+function toggleMenu(open) {
+  state.menuOpen = open;
+  redraw({ details: false });
+}
+$('menu').append(icon('menu'));
+$('menu').addEventListener('click', () => toggleMenu(!state.menuOpen));
+addEventListener('click', (event) => {
+  const inside = /** @type {Element} */ (event.target).closest('#nav, #menu');
+  if (state.menuOpen && !inside) toggleMenu(false);
+});
+
+// Opening a thread with Enter, or where the details cover the list, moves the focus to it.
+$('list').addEventListener('click', (event) => {
+  const opened = /** @type {Element} */ (event.target).closest('.row .body');
+  const byKey = event.detail === 0;
+  const covered = matchMedia('(max-width: 820px)').matches;
+  if (opened && (byKey || covered)) focusOn('details:title');
+});
+
+setUpColumns();
+setUpKeyboard();
+setUpPopover();
+setUpToast();
+
+// Snoozes end and times grow old while nothing else happens.
+setInterval(() => {
+  if (!state.ready) return;
+  if (rejudge()) redraw({ details: false });
+  else refreshTimes();
+}, 30e3);
+
+listen(useWidths);

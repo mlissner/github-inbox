@@ -1,0 +1,129 @@
+/** Keyboard shortcuts. Single keys, as in Gmail, so they stay out of the way while you type. */
+import { act, closeThread, openThread } from './actions.js';
+import { $, focusOn, h } from './dom.js';
+import { toggleChecked } from './list.js';
+import { openSnooze } from './menus.js';
+import { closePopover, popoverOpen } from './popover.js';
+import { listed, redraw, state, threadOf } from './state.js';
+import { undoIt } from './toast.js';
+
+/** @type {[keys: string, does: string][]} */
+const HELP = [
+  ['j / k', 'Next or previous'],
+  ['Enter', 'Open details'],
+  ['e', 'Done'],
+  ['s', 'Snooze'],
+  ['m', 'Unsubscribe'],
+  ['u', 'Mark unread'],
+  ['x', 'Select'],
+  ['z', 'Undo'],
+  ['o', 'Open on GitHub'],
+  ['/', 'Search'],
+  ['Esc', 'Close'],
+  ['?', 'This list'],
+];
+
+/** The row with the focus. */
+const focusedId = () => {
+  /** @type {HTMLElement | null | undefined} */
+  const row = document.activeElement?.closest('.row');
+  return row?.dataset.id ?? '';
+};
+const currentId = () => state.openId || focusedId();
+
+/** What a key acts on: the selected threads, else the one that is open or has the focus. */
+function targets() {
+  if (state.checked.size) return [...state.checked];
+  return threadOf(currentId()) ? [currentId()] : [];
+}
+
+/** @type {Record<string, () => void>} */
+const SHORTCUTS = {
+  j: () => step(1),
+  k: () => step(-1),
+  e: () => onTargets('done'),
+  m: () => onTargets('unsub'),
+  u: () => onTargets('unread'),
+  s: snooze,
+  x: () => {
+    if (threadOf(currentId())) toggleChecked(currentId());
+  },
+  z: undoIt,
+  o: () =>
+    document
+      .querySelector('a[data-focus="details:github"]')
+      ?.dispatchEvent(new MouseEvent('click')),
+  '/': () => $('q').focus(),
+  '?': () => /** @type {HTMLDialogElement} */ ($('help')).showModal(),
+};
+
+/** @param {'done' | 'unsub' | 'unread'} action */
+function onTargets(action) {
+  const ids = targets();
+  if (ids.length) act(action, ids);
+}
+
+function snooze() {
+  const ids = targets();
+  if (!ids.length) return;
+  const place = state.checked.size
+    ? 'list'
+    : state.openId
+      ? 'details'
+      : `row:${ids[0]}`;
+  /** @type {HTMLElement | null} */
+  const button = document.querySelector(
+    `[data-focus="${CSS.escape(`${place}:clock`)}"]`,
+  );
+  if (button) openSnooze(button, ids); // some folders have nothing to snooze
+}
+
+/** Opens the next or the previous thread. @param {1 | -1} by */
+function step(by) {
+  if (state.view === 'rules') return;
+  const ids = listed().map((thread) => thread.item.i);
+  const at = ids.indexOf(currentId());
+  const id = ids[Math.max(0, Math.min(ids.length - 1, at + by))];
+  if (!id) return;
+  while (ids.indexOf(id) >= state.limit) state.limit *= 2;
+  const inRow = Boolean(focusedId());
+  openThread(id);
+  document.querySelector('.row.sel')?.scrollIntoView({ block: 'nearest' });
+  if (inRow) focusOn(`row:${id}`);
+}
+
+function escape() {
+  if (popoverOpen()) return closePopover();
+  if (state.menuOpen) {
+    state.menuOpen = false;
+    redraw({ details: false });
+    $('menu').focus();
+  } else if (state.openId) {
+    const id = state.openId;
+    const inPane = $('pane').contains(document.activeElement);
+    closeThread();
+    if (inPane) focusOn(`row:${id}`);
+  }
+}
+
+export function setUpKeyboard() {
+  $('keys').append(
+    ...HELP.flatMap(([keys, does]) => [
+      h('dt', {}, h('kbd', {}, keys)),
+      h('dd', {}, does),
+    ]),
+  );
+  addEventListener('keydown', (event) => {
+    const target = /** @type {Element} */ (event.target);
+    if (target.closest('dialog')) return;
+    if (event.key === 'Escape') return escape();
+    const typing = target.closest('input:not([type=checkbox]), select, textarea');
+    if (typing || event.ctrlKey || event.metaKey || event.altKey || popoverOpen())
+      return;
+    // holding a key down may run through the list, but not mark all of it done
+    if (event.repeat && !'jk'.includes(event.key)) return;
+    if (!Object.hasOwn(SHORTCUTS, event.key)) return;
+    event.preventDefault();
+    SHORTCUTS[event.key]();
+  });
+}

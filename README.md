@@ -21,12 +21,12 @@ The second command starts the app and opens it in your browser. Leave it running
 
 The app checks GitHub about once a minute while it runs, and at once when you press Sync Now.
 
-| Here | On GitHub |
-| --- | --- |
-| Done, read | The same, both ways |
-| Unsubscribe, subscribe again | The same, both ways. Unsubscribing on GitHub can take up to 12 hours to show here |
-| Snooze, mark unread, move back to the inbox | Stays here, because GitHub's API has no way to do these |
-| Rules | Stay here. A thread that a rule hides is still in GitHub's own inbox |
+| Here                                        | On GitHub                                                                         |
+| ------------------------------------------- | --------------------------------------------------------------------------------- |
+| Done, read                                  | The same, both ways                                                               |
+| Unsubscribe, subscribe again                | The same, both ways. Unsubscribing on GitHub can take up to 12 hours to show here |
+| Snooze, mark unread, move back to the inbox | Stays here, because GitHub's API has no way to do these                           |
+| Rules                                       | Stay here. A thread that a rule hides is still in GitHub's own inbox              |
 
 Changes are sent about eight seconds after you make them, so that Undo works. A thread is never marked done or read on GitHub if it has activity that this page hasn't shown you yet.
 

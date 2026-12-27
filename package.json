@@ -3,14 +3,18 @@
   "description": "Tools for working on the page. The app itself needs neither Node nor npm.",
   "private": true,
   "license": "MIT",
+  "type": "module",
   "scripts": {
     "check": "biome ci . && tsc && node scripts/vendor.mjs --check",
     "format": "biome check --write .",
-    "test": "node --test \"tests/**/*.test.js\"",
+    "test": "node --test \"tests/js/*.test.js\"",
+    "test:page": "playwright test",
     "vendor": "node scripts/vendor.mjs"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@biomejs/biome": "2.6.12",
+    "@playwright/test": "1.63.0",
     "@types/node": "22.20.8",
     "dompurify": "3.5.2",
     "marked": "18.4.4",

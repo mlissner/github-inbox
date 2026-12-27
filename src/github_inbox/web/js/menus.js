@@ -1,0 +1,89 @@
+/**
+ * The small menus: when to snooze until, and how far a rule reaches.
+ *
+ * @import {Item, ThreadEvent} from './types.js'
+ */
+import { act, setRules } from './actions.js';
+import { h } from './dom.js';
+import { closePopover, openPopover } from './popover.js';
+import { KIND, kindsOf, levelFor, levelsOf } from './rules.js';
+import { state } from './state.js';
+import { iso, snoozeTimes, when } from './time.js';
+import { say } from './toast.js';
+import { shortRepo } from './words.js';
+
+/** @param {HTMLElement} anchor @param {string[]} ids */
+export function openSnooze(anchor, ids) {
+  /** @param {Date} until */
+  const snooze = (until) => {
+    closePopover();
+    act('snooze', ids, { until: iso(until) });
+  };
+  const input = h('input', {
+    type: 'datetime-local',
+    'aria-label': 'Snooze until',
+    required: true,
+  });
+  /** @param {SubmitEvent} event */
+  const onsubmit = (event) => {
+    event.preventDefault();
+    const until = new Date(input.value);
+    if (until > new Date()) snooze(until);
+    else say('Pick a time in the future.');
+  };
+  openPopover(
+    anchor,
+    'Snooze until',
+    h('h3', {}, 'Snooze until'),
+    snoozeTimes().map(([label, until]) =>
+      h(
+        'button',
+        { class: 'opt', onclick: () => snooze(until) },
+        label,
+        h('small', {}, when(until)),
+      ),
+    ),
+    h('form', { onsubmit }, input, h('button', { class: 'btn' }, 'Set')),
+  );
+}
+
+/**
+ * The rules that an event falls under, to change on the spot.
+ *
+ * @param {HTMLElement} anchor
+ * @param {Item} item
+ * @param {ThreadEvent} event
+ */
+export function openRuleMenu(anchor, item, event) {
+  const repo = shortRepo(item.r);
+  const kinds = [...kindsOf(event), ...(event.b ? ['bots'] : [])];
+  openPopover(
+    anchor,
+    `Rules in ${repo}`,
+    kinds.flatMap((key) => {
+      const kind = /** @type {import('./rules.js').Kind} */ (KIND.get(key));
+      const current = levelFor(state.rules, item.r, key);
+      /** @param {string} level @param {string} label */
+      const choose = (level, label) => {
+        closePopover();
+        setRules(item.r, { [key]: level });
+        const undo = () => setRules(item.r, { [key]: current });
+        say(`${kind.name} in ${repo}: ${label.toLowerCase()}`, undo);
+      };
+      return [
+        h('h3', {}, `${kind.name} in ${repo}`),
+        ...levelsOf(kind).map(([level, label]) =>
+          h(
+            'button',
+            {
+              class: 'opt',
+              'aria-pressed': String(level === current),
+              onclick: () => choose(level, label),
+            },
+            label,
+          ),
+        ),
+      ];
+    }),
+  );
+}

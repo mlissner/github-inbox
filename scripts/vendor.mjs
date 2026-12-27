@@ -6,9 +6,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const FROM = new URL('../node_modules/', import.meta.url);
 const TO = new URL('../src/github_inbox/web/vendor/', import.meta.url);
 const FILES = {
-  'marked/lib/marked.umd.js': 'marked.min.js',
+  'marked/lib/marked.esm.js': 'marked.js',
   'marked/LICENSE': 'marked-LICENSE.txt',
-  'dompurify/dist/purify.min.js': 'purify.min.js',
+  'dompurify/dist/purify.es.mjs': 'purify.js',
   'dompurify/LICENSE': 'dompurify-LICENSE.txt',
 };
 
