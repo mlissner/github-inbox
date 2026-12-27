@@ -87,3 +87,5 @@ Comments are written by other people, so the page treats them as untrusted. DOMP
 ## The page
 
 The page asks the server for everything that changed since the version it has. The server holds that request until something does, so updates appear without polling. If the app restarts, the page notices and loads everything again.
+
+[The page's own README](../src/github_inbox/web/README.md) describes its code.
