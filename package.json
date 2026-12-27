@@ -19,5 +19,8 @@
     "dompurify": "3.5.2",
     "marked": "18.4.4",
     "typescript": "7.1.2"
+  },
+  "overrides": {
+    "playwright-core": "1.63.0"
   }
 }

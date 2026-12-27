@@ -1,48 +1,97 @@
 /** Small helpers for building the page. */
 
 /**
+ * An element of index.html, which must be there.
+ *
  * @param {string} id
  * @returns {HTMLElement}
  */
-export const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
+export const $ = (id) => $as(id, HTMLElement);
+
+/**
+ * The same, for one kind of element.
+ *
+ * @template {HTMLElement} T
+ * @param {string} id
+ * @param {new () => T} type
+ * @returns {T}
+ */
+export function $as(id, type) {
+  const element = document.getElementById(id);
+  if (element instanceof type) return element;
+  throw new Error(`index.html has no ${type.name} called ${id}`);
+}
+
+/** The element an event is about, or undefined. @param {EventTarget | null} target */
+export const elementOf = (target) => (target instanceof Element ? target : undefined);
+
+/**
+ * Finds a button or the like by its data-focus name.
+ *
+ * @param {string} name
+ * @returns {HTMLElement | null}
+ */
+export const named = (name) =>
+  document.querySelector(`[data-focus="${CSS.escape(name)}"]`);
 
 /**
  * @typedef {string | number | Node | null | undefined | false} Child
  * @typedef {Child | Child[]} Children
+ *
+ * @typedef {string | number | boolean | null | undefined} Attribute
+ * @typedef {(event: MouseEvent) => void} OnClick
+ * @typedef {(event: Event) => void} OnChange
+ * @typedef {(event: SubmitEvent) => void} OnSubmit
+ *
+ * @typedef {object} Special Everything else in Props is an attribute.
+ * @property {OnClick} [onclick]
+ * @property {OnChange} [onchange]
+ * @property {OnSubmit} [onsubmit]
+ * @property {Record<string, string>} [data] The data-* attributes.
+ *
+ * @typedef {Special & {[name: string]: Attribute | OnClick | OnChange | OnSubmit | Record<string, string>}} Props
  */
 
 /**
  * Makes an element. Text is always added as text, so nothing here can turn into HTML.
- *
- * `onclick` and the like take a function, `data` an object for data-* attributes, and
- * a prop that is null, undefined or false is left out.
+ * An attribute that is null, undefined or false is left out.
  *
  * @template {keyof HTMLElementTagNameMap} T
  * @param {T} tag
- * @param {Record<string, any>} [props]
+ * @param {Props} [props]
  * @param {Children[]} children
  * @returns {HTMLElementTagNameMap[T]}
  */
 export function h(tag, props = {}, ...children) {
-  const element = document.createElement(tag);
-  for (const [name, value] of Object.entries(props)) {
-    if (value == null || value === false) continue;
-    if (name.startsWith('on')) element.addEventListener(name.slice(2), value);
-    else if (name === 'data') Object.assign(element.dataset, value);
-    else element.setAttribute(name, value === true ? '' : value);
+  const made = document.createElement(tag);
+  /** @type {HTMLElement} */
+  const element = made;
+  const { onclick, onchange, onsubmit, data, ...attributes } = props;
+  if (onclick) element.addEventListener('click', onclick);
+  if (onchange) element.addEventListener('change', onchange);
+  if (onsubmit) element.addEventListener('submit', onsubmit);
+  Object.assign(element.dataset, data);
+  for (const [name, value] of Object.entries(attributes)) {
+    if (value === true) element.setAttribute(name, '');
+    else if (typeof value === 'string' || typeof value === 'number') {
+      element.setAttribute(name, String(value));
+    }
   }
   element.append(...present(children));
-  return element;
+  return made;
 }
 
-/** @param {Children[]} children */
+/**
+ * Leaves out what isn't there.
+ *
+ * @param {Children[]} children
+ * @returns {(string | Node)[]}
+ */
 export const present = (children) =>
-  children
-    .flat()
-    .filter((child) => child != null && child !== false && child !== '')
-    .map((child) =>
-      typeof child === 'number' ? String(child) : /** @type {string | Node} */ (child),
-    );
+  children.flat().flatMap((child) => {
+    if (child == null || child === false || child === '') return [];
+    return typeof child === 'number' ? String(child) : child;
+  });
 
 /** An address that is safe to link to, or null. @param {unknown} url */
 export const webAddress = (url) =>
@@ -52,7 +101,7 @@ export const webAddress = (url) =>
  * A link that opens in a new tab, or only its text when the address isn't a web address.
  *
  * @param {unknown} url
- * @param {Record<string, any>} props
+ * @param {Props} props
  * @param {Children[]} children
  */
 export function link(url, props, ...children) {
@@ -91,8 +140,7 @@ const rows = () => [...document.querySelectorAll('.row')];
 
 /** @param {string} name @returns {boolean} Whether there was such an element. */
 export function focusOn(name) {
-  /** @type {HTMLElement | null} */
-  const element = document.querySelector(`[data-focus="${CSS.escape(name)}"]`);
+  const element = named(name);
   // a row shows its buttons only while it has the focus
   element?.closest('.row')?.querySelector('button')?.focus({ preventScroll: true });
   element?.focus({ preventScroll: true });

@@ -41,8 +41,8 @@ export async function saveMarks(changes) {
   for (const id of ids) unsentMarks.set(id, (unsentMarks.get(id) ?? 0) + 1);
   await save('threads', changes);
   for (const id of ids) {
-    const left = /** @type {number} */ (unsentMarks.get(id)) - 1;
-    if (left) unsentMarks.set(id, left);
+    const left = (unsentMarks.get(id) ?? 0) - 1;
+    if (left > 0) unsentMarks.set(id, left);
     else unsentMarks.delete(id);
   }
 }

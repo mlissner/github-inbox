@@ -51,9 +51,9 @@ export function actionButtons(ids, place) {
   return buttons.map(([picture, label, action], i) => {
     const main = i === 0 && box !== 'filtered';
     const pickTime = action === 'pick a time';
-    /** @param {MouseEvent} event */
-    const onclick = (event) => {
-      if (pickTime) openSnooze(/** @type {HTMLElement} */ (event.currentTarget), ids);
+    const name = inRow ? `row:${item.i}:${picture}` : `${place}:${picture}`;
+    const onclick = () => {
+      if (pickTime) openSnooze(name, ids);
       else act(action, ids);
     };
     const props = {
@@ -61,7 +61,7 @@ export function actionButtons(ids, place) {
       title: inRow && label,
       'aria-label': inRow && `${label}: ${item.t}`,
       'aria-haspopup': pickTime && 'dialog',
-      data: { focus: inRow ? `row:${item.i}:${picture}` : `${place}:${picture}` },
+      data: { focus: name },
       onclick,
     };
     return h('button', props, icon(picture), !inRow && label);

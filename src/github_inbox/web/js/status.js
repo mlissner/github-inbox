@@ -1,5 +1,5 @@
 /** The corner that says how fresh the inbox is, the notice above the list, and live times. */
-import { $, h } from './dom.js';
+import { $, $as, h } from './dom.js';
 import { state } from './state.js';
 import { ago, when } from './time.js';
 
@@ -9,7 +9,7 @@ export const timeAgo = (at) => h('time', { datetime: at, title: when(at) }, ago(
 export function drawStatus() {
   const { meta, ready, trouble } = state;
   if (ready) $('fresh').textContent = freshness();
-  const sync = /** @type {HTMLButtonElement} */ ($('syncnow'));
+  const sync = $as('syncnow', HTMLButtonElement);
   sync.disabled = !ready || Boolean(meta.syncing);
   const notice = trouble || meta.warn || '';
   // only when it changes, as a screen reader reads it out each time

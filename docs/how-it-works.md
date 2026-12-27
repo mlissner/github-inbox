@@ -41,12 +41,12 @@ For each thread the app keeps two records:
 
 Comparing them shows which side changed. If GitHub now differs from the base, the change was made on GitHub, and it is applied here. If the state differs from the base, the change was made here, and it is sent there. With only one record, the two cases would look the same. This logic is in `sync.py`, which has no network code, so it can be tested by itself.
 
-| Action | Sent to GitHub as |
-| --- | --- |
-| Done | `DELETE /notifications/threads/{id}` |
-| Read | `PATCH /notifications/threads/{id}` |
-| Unsubscribe | `PUT /notifications/threads/{id}/subscription` with `ignored: true` |
-| Subscribe again | The same, with `ignored: false` |
+| Action          | Sent to GitHub as                                                   |
+| --------------- | ------------------------------------------------------------------- |
+| Done            | `DELETE /notifications/threads/{id}`                                |
+| Read            | `PATCH /notifications/threads/{id}`                                 |
+| Unsubscribe     | `PUT /notifications/threads/{id}/subscription` with `ignored: true` |
+| Subscribe again | The same, with `ignored: false`                                     |
 
 Some choices here aren't obvious:
 

@@ -6,14 +6,14 @@
 import { act, setRules } from './actions.js';
 import { h } from './dom.js';
 import { closePopover, openPopover } from './popover.js';
-import { KIND, kindsOf, levelFor, levelsOf } from './rules.js';
+import { kindOf, kindsOf, levelFor, levelsOf } from './rules.js';
 import { state } from './state.js';
 import { iso, snoozeTimes, when } from './time.js';
 import { say } from './toast.js';
 import { shortRepo } from './words.js';
 
-/** @param {HTMLElement} anchor @param {string[]} ids */
-export function openSnooze(anchor, ids) {
+/** @param {string} opener The button's data-focus name. @param {string[]} ids */
+export function openSnooze(opener, ids) {
   /** @param {Date} until */
   const snooze = (until) => {
     closePopover();
@@ -32,7 +32,7 @@ export function openSnooze(anchor, ids) {
     else say('Pick a time in the future.');
   };
   openPopover(
-    anchor,
+    opener,
     'Snooze until',
     h('h3', {}, 'Snooze until'),
     snoozeTimes().map(([label, until]) =>
@@ -50,18 +50,18 @@ export function openSnooze(anchor, ids) {
 /**
  * The rules that an event falls under, to change on the spot.
  *
- * @param {HTMLElement} anchor
+ * @param {string} opener The button's data-focus name.
  * @param {Item} item
  * @param {ThreadEvent} event
  */
-export function openRuleMenu(anchor, item, event) {
+export function openRuleMenu(opener, item, event) {
   const repo = shortRepo(item.r);
   const kinds = [...kindsOf(event), ...(event.b ? ['bots'] : [])];
   openPopover(
-    anchor,
+    opener,
     `Rules in ${repo}`,
     kinds.flatMap((key) => {
-      const kind = /** @type {import('./rules.js').Kind} */ (KIND.get(key));
+      const kind = kindOf(key);
       const current = levelFor(state.rules, item.r, key);
       /** @param {string} level @param {string} label */
       const choose = (level, label) => {

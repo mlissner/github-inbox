@@ -4,7 +4,7 @@ import { post } from './api.js';
 import { setUpColumns, useWidths } from './columns.js';
 import { listen } from './connection.js';
 import { drawDetails } from './details.js';
-import { $, focusOn, keepFocus } from './dom.js';
+import { $, $as, elementOf, focusOn, keepFocus } from './dom.js';
 import { icon } from './icons.js';
 import { setUpKeyboard } from './keyboard.js';
 import { drawList } from './list.js';
@@ -32,7 +32,7 @@ drawWith(({ details = true } = {}) => {
 
 /** @type {ReturnType<typeof setTimeout>} */
 let typing;
-const box = /** @type {HTMLInputElement} */ ($('q'));
+const box = $as('q', HTMLInputElement);
 box.addEventListener('input', () => {
   clearTimeout(typing);
   typing = setTimeout(() => search(box.value.trim()), 180);
@@ -52,13 +52,13 @@ function toggleMenu(open) {
 $('menu').append(icon('menu'));
 $('menu').addEventListener('click', () => toggleMenu(!state.menuOpen));
 addEventListener('click', (event) => {
-  const inside = /** @type {Element} */ (event.target).closest('#nav, #menu');
+  const inside = elementOf(event.target)?.closest('#nav, #menu');
   if (state.menuOpen && !inside) toggleMenu(false);
 });
 
 // Opening a thread with Enter, or where the details cover the list, moves the focus to it.
 $('list').addEventListener('click', (event) => {
-  const opened = /** @type {Element} */ (event.target).closest('.row .body');
+  const opened = elementOf(event.target)?.closest('.row .body');
   const byKey = event.detail === 0;
   const covered = matchMedia('(max-width: 820px)').matches;
   if (opened && (byKey || covered)) focusOn('details:title');

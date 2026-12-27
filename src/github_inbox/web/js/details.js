@@ -11,7 +11,7 @@ import { stateIcon } from './list.js';
 import { markdown } from './markdown.js';
 import { openRuleMenu } from './menus.js';
 import { face } from './people.js';
-import { botsReach, DIRECT, KIND, kindsOf, levelFor } from './rules.js';
+import { botsReach, DIRECT, hasRule, kindOf, kindsOf, levelFor } from './rules.js';
 import { state, threadOf } from './state.js';
 import { timeAgo } from './status.js';
 import { day, when } from './time.js';
@@ -113,7 +113,7 @@ const STATES = {
 /** @param {Item} item */
 function facts(item) {
   const facts = [];
-  /** @param {string} text @param {Record<string, any>} [props] */
+  /** @param {string} text @param {import('./dom.js').Props} [props] */
   const add = (text, props) => facts.push(h('span', props, text));
 
   if (item.st) {
@@ -193,8 +193,9 @@ function connection(item) {
 /** The rule that let the thread in or kept it out. @param {Item} item @param {Thread['lead']} lead */
 function ruleSentence(item, lead) {
   const byBot = lead.event?.b && !botsReach(item, state.rules);
-  const kind = KIND.get(byBot ? 'bots' : lead.kind);
-  if (!kind) return '';
+  const key = byBot ? 'bots' : lead.kind;
+  if (!key || !hasRule(key)) return '';
+  const kind = kindOf(key);
   const words = new Map([
     ['all', kind.onOff ? 'on' : 'every thread'],
     ['inv', 'if I’m involved'],
@@ -315,15 +316,14 @@ function eventBlock(item, event, isNew = false) {
 
 /** @param {Item} item @param {ThreadEvent} event */
 function adjustRule(item, event) {
-  /** @param {MouseEvent} click */
-  const onclick = (click) =>
-    openRuleMenu(/** @type {HTMLElement} */ (click.currentTarget), item, event);
+  const name = `event:${event.k}:${event.at}`;
+  const onclick = () => openRuleMenu(name, item, event);
   return h(
     'button',
     {
       class: 'tune',
       'aria-haspopup': 'dialog',
-      data: { focus: `event:${event.k}:${event.at}` },
+      data: { focus: name },
       onclick,
     },
     'Adjust rule',

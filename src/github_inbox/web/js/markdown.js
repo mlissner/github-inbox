@@ -88,7 +88,9 @@ function highlight(content, me) {
   const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
   /** @type {Text[]} */
   const texts = [];
-  while (walker.nextNode()) texts.push(/** @type {Text} */ (walker.currentNode));
+  while (walker.nextNode()) {
+    if (walker.currentNode instanceof Text) texts.push(walker.currentNode);
+  }
   for (const text of texts) {
     if (text.parentElement?.closest('a, code')) continue;
     const parts = text.data.split(mention); // the odd ones are the mentions

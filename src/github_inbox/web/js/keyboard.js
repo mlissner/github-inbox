@@ -1,6 +1,6 @@
 /** Keyboard shortcuts. Single keys, as in Gmail, so they stay out of the way while you type. */
 import { act, closeThread, openThread } from './actions.js';
-import { $, focusOn, h } from './dom.js';
+import { $, $as, elementOf, focusOn, h, named } from './dom.js';
 import { toggleChecked } from './list.js';
 import { openSnooze } from './menus.js';
 import { closePopover, popoverOpen } from './popover.js';
@@ -49,12 +49,9 @@ const SHORTCUTS = {
     if (threadOf(currentId())) toggleChecked(currentId());
   },
   z: undoIt,
-  o: () =>
-    document
-      .querySelector('a[data-focus="details:github"]')
-      ?.dispatchEvent(new MouseEvent('click')),
+  o: () => named('details:github')?.click(),
   '/': () => $('q').focus(),
-  '?': () => /** @type {HTMLDialogElement} */ ($('help')).showModal(),
+  '?': () => $as('help', HTMLDialogElement).showModal(),
 };
 
 /** @param {'done' | 'unsub' | 'unread'} action */
@@ -71,11 +68,7 @@ function snooze() {
     : state.openId
       ? 'details'
       : `row:${ids[0]}`;
-  /** @type {HTMLElement | null} */
-  const button = document.querySelector(
-    `[data-focus="${CSS.escape(`${place}:clock`)}"]`,
-  );
-  if (button) openSnooze(button, ids); // some folders have nothing to snooze
+  openSnooze(`${place}:clock`, ids); // nothing opens in folders without that button
 }
 
 /** Opens the next or the previous thread. @param {1 | -1} by */
@@ -114,10 +107,10 @@ export function setUpKeyboard() {
     ]),
   );
   addEventListener('keydown', (event) => {
-    const target = /** @type {Element} */ (event.target);
-    if (target.closest('dialog')) return;
+    const target = elementOf(event.target);
+    if (target?.closest('dialog')) return;
     if (event.key === 'Escape') return goBack();
-    const typing = target.closest('input:not([type=checkbox]), select, textarea');
+    const typing = target?.closest('input:not([type=checkbox]), select, textarea');
     if (typing || event.ctrlKey || event.metaKey || event.altKey || popoverOpen())
       return;
     // holding a key down may run through the list, but not mark all of it done

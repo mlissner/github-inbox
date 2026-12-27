@@ -92,8 +92,17 @@ function group(name, rows) {
   }));
 }
 
-/** @type {Map<string | null, Kind>} */
-export const KIND = new Map(KINDS.map((kind) => [kind.key, kind]));
+const BY_KEY = new Map(KINDS.map((kind) => [kind.key, kind]));
+
+/** Whether there is a rule for this kind of event. @param {string} key */
+export const hasRule = (key) => BY_KEY.has(key);
+
+/** @param {string} key @returns {Kind} */
+export function kindOf(key) {
+  const kind = BY_KEY.get(key);
+  if (!kind) throw new Error(`There is no rule called ${key}`);
+  return kind;
+}
 
 /** Levels from loosest to strictest, with the words on their buttons. */
 const LEVELS = [
@@ -115,7 +124,7 @@ export const DIRECT = new Set(['mention', 'review_requested', 'assigned']);
 /** The server keys rules by a repository name without punctuation. @param {string} repo */
 export const repoKey = (repo) => repo.replace(/[^\w-]/g, '_');
 
-/** @type {Map<string | undefined, number>} */
+/** @type {Map<string, number>} */
 const REACH = new Map([
   ['off', 0],
   ['mine', 1],
@@ -131,10 +140,10 @@ const REACH = new Map([
  * @param {string} kind
  */
 export function levelFor(rules, repo, kind) {
-  const own = repo ? rules.repos?.[repoKey(repo)]?.[kind] : undefined;
-  if (REACH.has(own)) return /** @type {string} */ (own);
-  const usual = rules.def?.[kind];
-  return REACH.has(usual) ? usual : /** @type {Kind} */ (KIND.get(kind)).level;
+  const own = rules.repos[repoKey(repo)]?.[kind] ?? '';
+  const usual = rules.def[kind] ?? '';
+  // '' stands for "no choice", here and on the server
+  return [own, usual].find((level) => REACH.has(level)) ?? kindOf(kind).level;
 }
 
 /**
@@ -148,7 +157,7 @@ export function distance(item) {
 }
 
 /** @param {string} level @param {number} far */
-export const reaches = (level, far) => /** @type {number} */ (REACH.get(level)) >= far;
+export const reaches = (level, far) => (REACH.get(level) ?? 0) >= far;
 
 /**
  * The kinds an event counts as. A comment can also be a mention.
@@ -160,7 +169,7 @@ export function kindsOf(event) {
   if (event.m) kinds.push('mention');
   if (event.tm) kinds.push('team_mention');
   if (event.k !== 'team_mention') kinds.push(event.k);
-  return kinds.filter((kind) => KIND.has(kind));
+  return kinds.filter((kind) => hasRule(kind));
 }
 
 /** @param {Item} item @param {Rules} rules */
