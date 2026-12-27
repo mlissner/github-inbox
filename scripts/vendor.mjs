@@ -12,6 +12,7 @@ const FILES = {
   'dompurify/LICENSE': 'dompurify-LICENSE.txt',
 };
 
+/** @param {URL} url */
 const read = (url) =>
   readFileSync(url, 'utf8')
     .replaceAll('\r\n', '\n')

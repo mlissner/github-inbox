@@ -1,8 +1,8 @@
 # GitHub inbox
 
-A local inbox for your GitHub notifications. Each row says who did what and why it reached you, with the comment that triggered it. You can read the whole thread, mark it done, snooze it or unsubscribe without leaving the page, and set rules for each kind of activity in each repository.
+A local inbox for your GitHub notifications. Each row says who did what and why it reached you, and quotes the comment that caused it. You can read the thread, mark it done, snooze it or unsubscribe without leaving the page, and choose which kinds of activity each repository may show you.
 
-It runs on your own computer (Mac, Windows or Linux) and opens in your browser. It talks straight to GitHub: there is no other server.
+It runs on your own computer (macOS, Windows or Linux) and opens in your browser. It talks straight to GitHub: there is no other server.
 
 ## Install
 
@@ -13,41 +13,91 @@ uv tool install https://github.com/mlissner/github-inbox/archive/refs/heads/main
 github-inbox
 ```
 
-The second command starts the app and opens it in your browser. Leave it running, and stop it with Ctrl+C. To update, run the install command again with `--reinstall --refresh` added.
+The second command starts the app and opens it in your browser. Leave it running, and stop it with Ctrl+C, which first sends your last changes to GitHub. If it is already running, the command only opens the page.
 
-`github-inbox --help` lists the options. To use a token instead of the `gh` login, set `GITHUB_INBOX_TOKEN` to a classic personal access token with the `repo` scope. GitHub's notifications API doesn't accept fine-grained tokens.
+To update, run the install command again with `--reinstall --refresh` added. To remove it, run `uv tool uninstall github-inbox` and delete [its data folder](#your-data).
 
-## What syncs
+Install from the zip file as shown. `uv tool install git+https://…` fails with "mismatched algorithms", because uv can't yet fetch repositories that use Git's SHA-256 format.
+
+### Options
+
+| Option         | What it does                                                                       |
+| -------------- | ---------------------------------------------------------------------------------- |
+| `--port 9000`  | Uses another port. The default is 8417, and 0 picks a free one                     |
+| `--no-browser` | Prints a link and doesn't open the browser. The link works once, within 10 minutes |
+| `--version`    | Shows the version                                                                  |
+
+### Using a token instead of `gh`
+
+Set `GITHUB_INBOX_TOKEN` to a [classic personal access token](https://github.com/settings/tokens) with the `repo` scope. GitHub's notifications API doesn't accept fine-grained tokens.
+
+## Use
+
+The inbox has three sections, and **All** shows them together:
+
+- **Needs you**: mentions, review requests, assignments, failed workflow runs that you started, and approvals or requested changes on your open pull requests.
+- **Your threads**: other activity in threads that you opened, joined or are assigned to.
+- **Watching**: everything else in your repositories.
+
+What you can do with a thread:
+
+- **Done** takes it out of the inbox until something new happens.
+- **Snooze** takes it out until a time you pick. The presets come back at 8 in the morning.
+- **Unsubscribe** keeps it quiet.
+
+A mention, an assignment or a review request brings back a snoozed or unsubscribed thread early.
+
+Press <kbd>?</kbd> in the page for the keyboard shortcuts.
+
+### Rules
+
+**Rules** in the sidebar decides which activity reaches the inbox. Set the defaults for all repositories, then pick a repository to make exceptions there. For most kinds of activity you choose between:
+
+- **Every thread**
+- **If I'm involved**: you opened it, are assigned, were asked to review, commented, or were mentioned
+- **Only mine**: you opened it or are assigned
+- **Off**
+
+**Hidden by rules** lists what your rules keep out. Open a thread there to see which rule did it.
+
+## What syncs with GitHub
 
 The app checks GitHub about once a minute while it runs, and at once when you press Sync Now.
 
-| Here | On GitHub |
-| --- | --- |
-| Done, read | The same, both ways |
-| Unsubscribe, subscribe again | The same, both ways. Unsubscribing on GitHub can take up to 12 hours to show here |
-| Snooze, mark unread, move back to the inbox | Stays here, because GitHub's API has no way to do these |
-| Rules | Stay here. A thread that a rule hides is still in GitHub's own inbox |
+| Here                                        | On GitHub                                                                         |
+| ------------------------------------------- | --------------------------------------------------------------------------------- |
+| Done, read                                  | The same, both ways                                                               |
+| Unsubscribe, subscribe again                | The same, both ways. Unsubscribing on GitHub can take up to 12 hours to show here |
+| Snooze, mark unread, move back to the inbox | Stays here, because GitHub's API has no way to do these                           |
+| Rules                                       | Stay here. A thread that a rule hides is still in GitHub's own inbox              |
 
-Changes are sent about eight seconds after you make them, so that Undo works. A thread is never marked done or read on GitHub if it has activity that this page hasn't shown you yet.
+Changes are sent about eight seconds after you make them, so that Undo works. If you undo a change after that, the thread returns to this inbox but stays done on GitHub, which has no way to take it back. A thread is never marked done or read on GitHub if it has activity that this page hasn't shown you yet.
 
 The inbox covers the last 14 days. Snoozed threads stay until they come back.
 
+[How it works](docs/how-it-works.md) explains the reasons behind these rules.
+
 ## Your data
 
-Threads, rules and snoozes are kept in one SQLite file, readable only by you:
+Threads, rules and snoozes are kept on your computer, in a folder that only you can read:
 
-- Mac: `~/Library/Application Support/github-inbox`
-- Windows: `%LOCALAPPDATA%\github-inbox`
-- Linux: `~/.local/share/github-inbox`
+| System  | Folder                                       |
+| ------- | -------------------------------------------- |
+| macOS   | `~/Library/Application Support/github-inbox` |
+| Windows | `%LOCALAPPDATA%\github-inbox`                |
+| Linux   | `~/.local/share/github-inbox`                |
 
-It includes text from your private repositories. The GitHub token isn't stored there and never reaches the page. The page is served only to this computer, and only to a browser that the app opened.
+Set `GITHUB_INBOX_DATA` to use another folder. On Windows, choose one that other people who use the computer can't open, because the app doesn't protect it itself. The data includes text from your private repositories. Your GitHub token isn't stored there and never reaches the page.
 
-## Development
+## If something goes wrong
 
-```
-uv run github-inbox
-uv run python -m unittest discover tests
-node tests/logic.test.js
-```
+- **"GitHub no longer accepts this login"**: run `gh auth login` in another terminal, then press Sync Now. The app doesn't need a restart.
+- **The page says it isn't signed in**: run `github-inbox` again, which opens a page that is. You need to do this for each browser, and in any page left open when the app restarts.
+- **"Port 8417 can't be used"**: another program has it. Choose another with `--port`.
+- **A row shows only a title and a reason**: GitHub gives no more than that for some kinds of notification, such as discussions, and for threads your login can't read. Open it on GitHub for the rest.
 
-The program uses only Python's standard library, and the page has no build step. `src/github_inbox/web/vendor` holds [marked](https://github.com/markedjs/marked), [DOMPurify](https://github.com/cure53/DOMPurify) and the [Figtree](https://github.com/erikdkennedy/figtree) font, with their licenses.
+For anything else, [open an issue](https://github.com/mlissner/github-inbox/issues). Please leave out text from private repositories.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). GitHub inbox is available under the [MIT license](LICENSE).
