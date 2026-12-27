@@ -5,7 +5,7 @@ description = "A local inbox for GitHub notifications"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = []
 
 [project.urls]
@@ -21,9 +21,9 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/github_inbox"]
 
-# Tools for working on the app. The app itself has no dependencies.
+# Tools for working on the app. People who install it don't get these.
 [dependency-groups]
-dev = ["mypy>=2.5", "ruff>=0.17"]
+dev = ["pyrefly>=1.5", "ruff>=0.17"]
 
 [tool.ruff.lint]
 select = [
@@ -36,6 +36,12 @@ select = [
 ]
 ignore = ["RUF001"]  # the text people read uses curly quotes
 
-[tool.mypy]
-files = ["src"]
-strict = true
+[tool.pyrefly]
+project-includes = ["src", "tests"]
+search-path = ["src", "tests"]
+python-version = "3.12"
+preset = "strict"
+enabled-ignores = []  # comments can't silence an error: fix the types
+
+[tool.pyrefly.errors]
+unannotated-return = "error"

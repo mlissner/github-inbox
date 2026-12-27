@@ -1,0 +1,58 @@
+# Contributing
+
+For anything larger than a small fix, please open an issue first. [How it works](docs/how-it-works.md) describes the parts of the app and the rules it must keep.
+
+## Set up
+
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/), [Node](https://nodejs.org) 22 or later, and Git 2.30 or later. The repository uses Git's SHA-256 format, which older versions of Git, and some editors and tools with their own Git code, can't read.
+
+```
+git clone https://github.com/mlissner/github-inbox
+cd github-inbox
+npm ci
+uv run github-inbox
+```
+
+Node is only for checking and testing the page, which is plain JavaScript with no build step: edit a file and reload. People who install the app need only uv. Python packages are welcome where they make the app clearly better or simpler.
+
+To keep your own inbox out of the way while you work, use another data folder and port:
+
+```
+GITHUB_INBOX_DATA=/tmp/inbox-dev uv run github-inbox --port 8500
+```
+
+This still uses your real GitHub login, so Done and Unsubscribe there are real too.
+
+## Check your change
+
+```
+uv run ruff format          # format the Python
+uv run ruff check           # find mistakes
+uv run pyrefly check        # check types
+uv run python -m unittest discover tests
+
+npm run format              # format the page
+npm run check               # find mistakes, check types
+npm test
+```
+
+CI runs all of these, and runs the Python tests on Linux, macOS and Windows.
+
+Type checks must pass everywhere, tests included, without exceptions: no comments that silence an error, and no looser settings for one file. In Python, such comments are switched off. The page's types are written as JSDoc comments, which TypeScript checks without compiling anything.
+
+## Tests
+
+The Python tests run the app against `tests/fake_github.py`, a small stand-in for GitHub's API, so they need no network or login. If you change what is sent to GitHub or how its answers are read, add a test there that shows it.
+
+Use made-up people and repositories in tests, issues and screenshots. Never paste real notifications: this repository is public, and yours may come from private ones.
+
+## Libraries in the page
+
+`src/github_inbox/web/vendor` has copies of [marked](https://github.com/markedjs/marked) and [DOMPurify](https://github.com/cure53/DOMPurify), which display GitHub comments, and the [Figtree](https://github.com/erikdkennedy/figtree) font. Don't edit them by hand. To update a library, change its version in `package.json`, then run:
+
+```
+npm install
+npm run vendor
+```
+
+DOMPurify is what stops a comment from running code in the page, so take its updates promptly.
