@@ -25,7 +25,6 @@ repos:
         name: Format the page and find mistakes in it
         entry: npx --no -- biome check --write --no-errors-on-unmatched --files-ignore-unknown=true
         language: system
-        types_or: [javascript, ts, css, html, json, yaml]
         require_serial: true
       - id: tsc
         name: Check the page's types

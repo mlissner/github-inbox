@@ -21,12 +21,11 @@ Install from the zip file as shown. `uv tool install git+https://…` fails with
 
 ### Options
 
-| Option | What it does |
-| --- | --- |
-| `--port 9000` | Uses another port. The default is 8417, and 0 picks a free one |
+| Option         | What it does                                                                       |
+| -------------- | ---------------------------------------------------------------------------------- |
+| `--port 9000`  | Uses another port. The default is 8417, and 0 picks a free one                     |
 | `--no-browser` | Prints a link and doesn't open the browser. The link works once, within 10 minutes |
-| `--import FILE` | Brings in snoozes, unsubscribes and rules exported from another inbox |
-| `--version` | Shows the version |
+| `--version`    | Shows the version                                                                  |
 
 ### Using a token instead of `gh`
 
@@ -65,14 +64,14 @@ Press <kbd>?</kbd> in the page for the keyboard shortcuts.
 
 The app checks GitHub about once a minute while it runs, and at once when you press Sync Now.
 
-| Here | On GitHub |
-| --- | --- |
-| Done, read | The same, both ways |
-| Unsubscribe, subscribe again | The same, both ways. Unsubscribing on GitHub can take up to 12 hours to show here |
-| Snooze, mark unread, move back to the inbox | Stays here, because GitHub's API has no way to do these |
-| Rules | Stay here. A thread that a rule hides is still in GitHub's own inbox |
+| Here                                        | On GitHub                                                                         |
+| ------------------------------------------- | --------------------------------------------------------------------------------- |
+| Done, read                                  | The same, both ways                                                               |
+| Unsubscribe, subscribe again                | The same, both ways. Unsubscribing on GitHub can take up to 12 hours to show here |
+| Snooze, mark unread, move back to the inbox | Stays here, because GitHub's API has no way to do these                           |
+| Rules                                       | Stay here. A thread that a rule hides is still in GitHub's own inbox              |
 
-Changes are sent about eight seconds after you make them, so that Undo works. A thread is never marked done or read on GitHub if it has activity that this page hasn't shown you yet.
+Changes are sent about eight seconds after you make them, so that Undo works. If you undo a change after that, the thread returns to this inbox but stays done on GitHub, which has no way to take it back. A thread is never marked done or read on GitHub if it has activity that this page hasn't shown you yet.
 
 The inbox covers the last 14 days. Snoozed threads stay until they come back.
 
@@ -82,11 +81,11 @@ The inbox covers the last 14 days. Snoozed threads stay until they come back.
 
 Threads, rules and snoozes are kept on your computer, in a folder that only you can read:
 
-| System | Folder |
-| --- | --- |
-| macOS | `~/Library/Application Support/github-inbox` |
-| Windows | `%LOCALAPPDATA%\github-inbox` |
-| Linux | `~/.local/share/github-inbox` |
+| System  | Folder                                       |
+| ------- | -------------------------------------------- |
+| macOS   | `~/Library/Application Support/github-inbox` |
+| Windows | `%LOCALAPPDATA%\github-inbox`                |
+| Linux   | `~/.local/share/github-inbox`                |
 
 Set `GITHUB_INBOX_DATA` to use another folder. On Windows, choose one that other people who use the computer can't open, because the app doesn't protect it itself. The data includes text from your private repositories. Your GitHub token isn't stored there and never reaches the page.
 
