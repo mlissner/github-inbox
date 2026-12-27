@@ -14,6 +14,7 @@ from fake_github import ME, FakeGitHub, at, said, sample  # noqa: E402
 
 from github_inbox import engine as engine_module  # noqa: E402
 from github_inbox import github, sync  # noqa: E402
+from github_inbox.cli import bring_in  # noqa: E402
 from github_inbox.engine import Engine  # noqa: E402
 from github_inbox.feed import now, shift  # noqa: E402
 from github_inbox.server import make_server  # noqa: E402
@@ -203,6 +204,21 @@ class AppTest(unittest.TestCase):
         self.sync()
         self.assertIn(ONE, self.app.items)
         self.assertNotIn(TWO, self.app.items)
+
+    def test_import(self):
+        self.gh.notes["1"]["updated_at"] = at(days=25)
+        self.gh.notes["2"]["updated_at"] = at(days=25)
+        old = Path(self.folder.name) / "old.json"
+        old.write_text(json.dumps({"threads": {ONE: {"s": shift(now(), days=9), "sa": at(days=20), "r": at(days=20)}, THREE: {"d": now(), "r": now()}},
+                                   "rules": {"def": {"commits": "all"}, "repos": {"acme_atlas": {"comment": "off"}}}, "layout": {"nav": 260}}))
+        bring_in(self.app, old)
+        self.sync()
+        self.app.send()
+        self.assertIn(ONE, self.app.items)
+        self.assertNotIn(TWO, self.app.items)
+        self.assertEqual((self.gh.notes["1"]["done"], self.gh.notes["3"]["done"]), (False, True))
+        self.assertEqual(self.app.rules["repos"]["acme_atlas"], {"comment": "off"})
+        self.assertEqual(self.app.layout, {"nav": 260})
 
     # ---- the loop and the local server ----
 

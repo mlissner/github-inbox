@@ -33,6 +33,7 @@ class Engine:
         self.layout = config.get("layout") or {}
         self.pics, self.me = config.get("pics") or {}, config.get("me")
         self.last_sync, self.warn = config.get("synced") or "", ""
+        self.look_back = DAYS  # longer for one sync after an import, to find threads snoozed long ago
         self.syncing, self.stopping, self.sync_asked = False, False, False
         self.start = self.version = int(time.time() * 1000)
         self.changed = {}  # document: version it last changed at
@@ -173,7 +174,11 @@ class Engine:
                 self.me = self.gh.me()
                 self.store.write(("config", "me", self.me))
             since = shift(now(), days=-DAYS)
-            self.fold(self.gh.notifications(since), since)
+            notes = self.gh.notifications(shift(now(), days=-self.look_back))
+            with self.cv:
+                notes = [n for n in notes if n["updated_at"] >= since or self.held(item_id(n))]
+            self.fold(notes, since)
+            self.look_back = DAYS
             self.check_mutes()
             with self.cv:
                 self.last_sync, self.warn = now(), ""
@@ -182,6 +187,11 @@ class Engine:
             with self.cv:
                 self.syncing = False
                 self.touch()
+
+    def held(self, i):
+        """Snoozed, or back from a snooze and not yet dealt with."""
+        s = self.state.get(i, {})
+        return bool(s.get("s")) and not (s.get("d") or "") > (s.get("sa") or "")
 
     def fold(self, notes, since):
         with self.cv:
@@ -213,9 +223,7 @@ class Engine:
                 if sync.wanted(state, self.base[i]):
                     self.due.setdefault(i, 0)
             for i in [i for i in self.items if i not in here]:
-                s = self.state.get(i, {})
-                held = s.get("s") and not (s.get("d") or "") > (s.get("sa") or "")  # snoozed, or back and not yet dealt with
-                if not held and self.notes[i]["updated_at"] < since:
+                if not self.held(i) and self.notes[i]["updated_at"] < since:
                     for d in (self.items, self.notes, self.built, self.base, self.due):
                         d.pop(i, None)
                     docs += [("item", i, None), ("base", i, None)]

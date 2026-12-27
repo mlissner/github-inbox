@@ -44,6 +44,7 @@ def bring_in(engine, path):
         old = json.load(f)
     threads = {i: s for i, s in old.get("threads", {}).items() if i not in engine.state}
     engine.state.update(threads)
+    engine.look_back = 60
     engine.store.write(*[("state", i, s) for i, s in threads.items()])
     engine.set_rules(old.get("rules", {}))
     engine.set_layout(old.get("layout", {}))
