@@ -38,7 +38,7 @@ uv run python -m unittest discover tests
 npm test
 ```
 
-CI runs all of these, and runs the Python tests on Linux, macOS and Windows. The tools' versions come from `uv.lock` and `package-lock.json`, so they are the same everywhere. `uv run ruff format` and `npm run format` format the code without a commit.
+CI runs all of these, and runs the Python tests on Linux and Windows. After a merge, it also runs them on macOS, so check `main` then: a macOS bug shows up there first. The tools' versions come from `uv.lock` and `package-lock.json`, so they are the same everywhere. `uv run ruff format` and `npm run format` format the code without a commit.
 
 Type checks must pass everywhere, tests included, without exceptions: no comments that silence an error, and no looser settings for one file. In Python, such comments are switched off. The page's types are written as JSDoc comments, which TypeScript checks without compiling anything.
 

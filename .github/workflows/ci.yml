@@ -52,8 +52,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The Apple silicon machines behind macos-latest are often all taken.
-        os: [ubuntu-latest, macos-26-intel, windows-latest]
+        # macOS runs only on main. GitHub is often short of those machines, and
+        # a pull request would wait for one.
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest", "macos-26-intel"]') }}
         python: ["3.12", "3.14"] # the oldest supported, and a current one
     runs-on: ${{ matrix.os }}
     env:
