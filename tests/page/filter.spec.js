@@ -157,9 +157,14 @@ test('the filter fits on one line, however narrow the list', async ({ app }) => 
   const fits = async () => {
     for (const width of [1360, 1100, 830]) {
       await app.page.setViewportSize({ width, height: 820 });
-      expect((await bar.boundingBox())?.height, `at ${width}px`).toBeLessThan(50);
+      // a redraw replaces the bar, and one that was just replaced has no size
+      await expect
+        .poll(async () => (await bar.boundingBox())?.height, `at ${width}px`)
+        .toBeLessThan(50);
       for (const part of [bar, bar.locator('.about')])
-        expect(await part.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+        await expect
+          .poll(() => part.evaluate((el) => el.scrollWidth - el.clientWidth))
+          .toBe(0);
       for (const button of await bar.getByRole('button').all())
         await expect(button).toBeInViewport({ ratio: 1 });
     }
