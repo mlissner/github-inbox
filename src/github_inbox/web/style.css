@@ -337,6 +337,7 @@ main {
   background: var(--bg);
   z-index: 3;
   border-bottom: 1px solid var(--line);
+  container-type: inline-size;
 }
 .tabs {
   display: flex;
@@ -363,6 +364,37 @@ main {
   color: var(--dim);
   font-size: 13px;
   margin-left: 4px;
+}
+/* The counts go below the names, so the sections stay on one line of the same height. */
+@container (max-width: 620px) {
+  .tabs {
+    padding: 0 4px;
+  }
+  .tabs button {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    height: 49px;
+    padding: 7px 12px 0;
+    line-height: 1.3;
+  }
+  .tabs small {
+    font-size: 12px;
+    margin: 0;
+  }
+}
+@container (max-width: 380px) {
+  .tabs {
+    padding: 0 2px;
+    justify-content: space-between;
+  }
+  .tabs button {
+    padding: 7px 4px 0;
+    font-size: 13px;
+  }
+  .tabs small {
+    font-size: 11px;
+  }
 }
 .bar {
   display: flex;
