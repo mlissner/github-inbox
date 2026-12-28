@@ -62,6 +62,24 @@ const loaded = (img) =>
     .poll(() => img.evaluate((it) => /** @type {HTMLImageElement} */ (it).naturalWidth))
     .toBeGreaterThan(0);
 
+/**
+ * Where an element is. A redraw can replace it while the browser is being asked, and
+ * there is no answer then, so this asks again.
+ *
+ * @param {import('@playwright/test').Locator} element
+ */
+async function boxOf(element) {
+  let box = await element.boundingBox();
+  await expect
+    .poll(async () => {
+      box ??= await element.boundingBox();
+      return box;
+    })
+    .not.toBeNull();
+  if (!box) throw new Error('it is not on the page');
+  return box;
+}
+
 test('images load from GitHub, and from nowhere else', async ({ app }) => {
   const asked = await serveImages(app);
   const shown = await read(
@@ -77,8 +95,8 @@ test('images load from GitHub, and from nowhere else', async ({ app }) => {
   );
   await loaded(shown.getByRole('img', { name: 'a chart' }));
   await loaded(shown.getByRole('img', { name: 'labels' }));
-  const box = await shown.getByRole('img', { name: 'labels' }).boundingBox();
-  expect([box?.width, box?.height]).toEqual([300, 150]);
+  const box = await boxOf(shown.getByRole('img', { name: 'labels' }));
+  expect([box.width, box.height]).toEqual([300, 150]);
   await expect(shown.getByRole('link', { name: 'Image: unknown' })).toHaveAttribute(
     'href',
     'https://tracker.example/a.png',
@@ -91,11 +109,8 @@ test('an image is no wider than the comment', async ({ app }) => {
   const text = `<img width="4000" height="2000" src="${CHART}">`;
   const shown = await read(app, saying(text, [chart]));
   await loaded(shown.locator('img'));
-  const [img, comment] = [
-    await shown.locator('img').boundingBox(),
-    await shown.boundingBox(),
-  ];
-  if (!img || !comment) throw new Error('nothing is shown');
+  const img = await boxOf(shown.locator('img'));
+  const comment = await boxOf(shown);
   expect(img.width).toBeLessThanOrEqual(comment.width);
   expect(img.width / img.height).toBeCloseTo(2, 1);
 });
@@ -160,8 +175,7 @@ test('the text does not move when an image arrives', async ({ app }) => {
   await serveImages(app, () => later.then(() => true));
   const text = `<img width="400" height="200" src="${UPLOAD}">\n\nBelow it.`;
   const shown = await read(app, saying(text, [upload('one')]));
-  const top = async () => (await shown.getByText('Below it.').boundingBox())?.y;
-  await expect(shown.getByText('Below it.')).toBeVisible();
+  const top = async () => (await boxOf(shown.getByText('Below it.'))).y;
   const before = await top();
   arrive(true);
   await loaded(shown.locator('img'));
@@ -177,7 +191,7 @@ test('an image opens larger, and closes again', async ({ app }) => {
   const large = app.page.getByRole('dialog', { name: 'Image' });
   const img = large.getByRole('img', { name: 'map' });
   await loaded(img);
-  expect((await img.boundingBox())?.width).toBe(600);
+  expect((await boxOf(img)).width).toBe(600);
   await expect(large.getByRole('link', { name: 'Open original' })).toHaveAttribute(
     'href',
     UPLOAD,
@@ -257,8 +271,8 @@ test('Back and loading again return to the same spot below an image', async ({
   await expect.poll(top).toBe(700);
   expect(asked).toHaveLength(1);
   const line = app.details.getByText('Line 20.');
-  const place = (await line.boundingBox())?.y;
+  const place = (await boxOf(line)).y;
   await app.page.reload();
   await loaded(app.details.locator('.md img'));
-  await expect.poll(async () => (await line.boundingBox())?.y).toBe(place);
+  await expect.poll(async () => (await boxOf(line)).y).toBe(place);
 });
