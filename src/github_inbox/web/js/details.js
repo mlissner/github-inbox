@@ -15,7 +15,15 @@ import { botsReach, DIRECT, hasRule, kindOf, kindsOf, levelFor } from './rules.j
 import { state, threadOf } from './state.js';
 import { timeAgo } from './status.js';
 import { day, when } from './time.js';
-import { CONNECTION, count, deed, kindWord, ownDeed, shortRepo } from './words.js';
+import {
+  CONNECTION,
+  count,
+  deed,
+  kindWord,
+  ownDeed,
+  plain,
+  shortRepo,
+} from './words.js';
 
 export function drawDetails() {
   const pane = $('pane');
@@ -233,7 +241,7 @@ const WORDLESS = ['review_requested', 'assigned', 'ready', 'merged', 'closed'];
 const isOpening = (event) => event.kind.startsWith('opened');
 
 /** @param {Thread} thread */
-function activity({ item, box, shown }) {
+function activity({ item, box, shown, lead }) {
   const { login: me } = state.status;
   const reasons = new Set(shown.map((hit) => hit.event));
   const main = item.events.filter(
@@ -249,27 +257,16 @@ function activity({ item, box, shown }) {
     event.actor !== me &&
     reasons.has(event) &&
     event.at > state.readBefore;
+  // what brought you here, or all there is to read
+  const isMessage =
+    (lead.event !== null && isOpening(lead.event)) ||
+    main.every((event) => isOpening(event) || WORDLESS.includes(event.kind));
   return [
-    // the description below stands for the opening, when there is one
+    item.description && description(item, isMessage),
+    // the description stands for the opening, when there is one
     ...main
       .filter((event) => !(isOpening(event) && item.description))
       .map((event) => eventBlock(item, event, isNew(event))),
-    item.description &&
-      h(
-        'details',
-        {
-          data: { fold: 'description' },
-          open: main.every(
-            (event) => isOpening(event) || WORDLESS.includes(event.kind),
-          ),
-        },
-        h(
-          'summary',
-          {},
-          `Description by ${orYou(item.author)}, ${day(item.created_at)}`,
-        ),
-        markdown(item.description, me),
-      ),
     rest.length > 0 &&
       h(
         'details',
@@ -284,6 +281,26 @@ function activity({ item, box, shown }) {
         `${count(item.omitted_events, 'earlier event')} on GitHub`,
       ),
   ];
+}
+
+/** A description longer than this starts folded, so that the comments stay in sight. */
+const LONG = { characters: 500, lines: 10 };
+
+/** @param {Item} item @param {boolean} isMessage Never fold it, however long it is. */
+function description(item, isMessage) {
+  const { description: text } = item;
+  const long = text.length > LONG.characters || text.split('\n').length > LONG.lines;
+  return h(
+    'details',
+    { data: { fold: 'description' }, open: isMessage || !long },
+    h(
+      'summary',
+      {},
+      `Description by ${orYou(item.author)}, ${day(item.created_at)}`,
+      long && h('span', { class: 'preview' }, plain(text).slice(0, LONG.characters)),
+    ),
+    markdown(text, state.status.login),
+  );
 }
 
 /** Kinds whose text belongs in the line that says what happened. */

@@ -49,6 +49,33 @@ test.describe('reading', () => {
     await expect(app.details.getByText('New', { exact: true })).toHaveCount(2);
   });
 
+  test('the description comes before the comments', async ({ app }) => {
+    await app.open();
+    await app.opener(LABELS).click();
+    await expect(app.details.getByText('Labels collide')).toBeVisible();
+    await expect(app.details).toContainText(
+      /Description by ben-okafor.*Labels collide.*I see it on my phone.*could you check/s,
+    );
+  });
+
+  test('a long description starts folded, unless it is the news', async ({ app }) => {
+    const [labels, , , , globe] = inbox();
+    labels.description = `Start of it. ${'More of it. '.repeat(100)}\n\nThe very end.`;
+    globe.description = labels.description;
+    await app.open({ threads: [labels, globe] });
+    await app.opener(LABELS).click();
+    const end = app.details.getByText('The very end.', { exact: true });
+    await expect(app.details.locator('.preview')).toContainText('Start of it.');
+    await expect(end).toBeHidden();
+    await expect(app.details.getByText('could you check this')).toBeInViewport();
+    await app.details.getByText('Description by').click();
+    await expect(end).toBeVisible();
+    await expect(app.details.locator('.preview')).toBeHidden();
+    await app.page.getByRole('button', { name: 'Watching' }).click();
+    await app.opener(globe.title).click();
+    await expect(end).toBeVisible();
+  });
+
   test('comments on code show the file and the lines', async ({ app }) => {
     await app.open();
     await app.page.getByRole('button', { name: 'Your threads' }).click();
@@ -299,14 +326,14 @@ test.describe('news from GitHub', () => {
     await app.open();
     await app.opener(LABELS).click();
     await app.details.getByText('Description by').click();
-    await expect(app.details).toContainText('Labels collide');
+    await expect(app.details.getByText('Labels collide')).toBeHidden();
     const [labels] = inbox();
     labels.events.push(
       event('comment', new Date().toISOString(), { text: 'One more thing' }),
     );
     await app.arrive({ threads: [labels] });
     await expect(app.details).toContainText('One more thing');
-    await expect(app.details.getByText('Labels collide')).toBeVisible();
+    await expect(app.details.getByText('Labels collide')).toBeHidden();
   });
 
   test('a thread that is gone closes', async ({ app }) => {
