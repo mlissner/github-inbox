@@ -1,5 +1,5 @@
 // Comments come from anyone on GitHub. Nothing in one may run, load, or pass for the app.
-import { event, inbox, ME } from '../js/sample.js';
+import { codeComment, event, inbox, ME } from '../js/sample.js';
 import { expect, test } from './app.js';
 
 const LABELS = 'Map labels overlap at low zoom';
@@ -9,12 +9,17 @@ const LABELS = 'Map labels overlap at low zoom';
  *
  * @param {import('./app.js').App} app
  * @param {string} comment
+ * @param {import('../../src/github_inbox/web/js/types.js').Reference[]} [references]
  */
-async function read(app, comment) {
+async function read(app, comment, references) {
   const [thread] = inbox();
   thread.description = '';
   thread.events = [
-    event('comment', new Date().toISOString(), { mentions_me: true, text: comment }),
+    event('comment', new Date().toISOString(), {
+      mentions_me: true,
+      text: comment,
+      references,
+    }),
   ];
   await app.open({ threads: [thread] });
   await app.opener(LABELS).click();
@@ -164,6 +169,65 @@ test('people and teams are linked where they are mentioned', async ({ app }) => 
     ['@acme/maps', 'https://github.com/orgs/acme/teams/maps'],
   ]);
   await expect(shown.locator('mark')).toHaveText(`@${ME}`);
+});
+
+const ATLAS = 'https://github.com/acme/atlas';
+const HASH = '1a2b3c4d5e6f7a8b9c0d1a2b3c4d5e6f7a8b9c0d';
+
+test('issues and commits are linked where GitHub found them', async ({ app }) => {
+  const shown = await read(
+    app,
+    [
+      `Fixed by #12 in ${HASH}, not #1 of 1234567. **#12**`,
+      `${ATLAS}/issues/12 ${ATLAS}/commit/${HASH} ${ATLAS}/issues/99`,
+      `\`#12\` [#12](https://example.com/a) [my words](${ATLAS}/pull/12)`,
+      `\`\`\`\n#12 ${HASH}\n\`\`\``,
+      '<pre>#12</pre>',
+    ].join('\n\n'),
+    [
+      { text: '#12', url: `${ATLAS}/pull/12` },
+      { text: '1a2b3c4', url: `${ATLAS}/commit/${HASH}` },
+    ],
+  );
+  const links = await shown
+    .locator('a')
+    .evaluateAll((found) => found.map((a) => [a.textContent, a.getAttribute('href')]));
+  expect(links).toEqual([
+    ['#12', `${ATLAS}/pull/12`],
+    ['1a2b3c4', `${ATLAS}/commit/${HASH}`],
+    ['#12', `${ATLAS}/pull/12`],
+    ['#12', `${ATLAS}/issues/12`],
+    ['1a2b3c4', `${ATLAS}/commit/${HASH}`],
+    [`${ATLAS}/issues/99`, `${ATLAS}/issues/99`],
+    ['#12', 'https://example.com/a'],
+    ['my words', `${ATLAS}/pull/12`],
+  ]);
+  await expect(shown.locator('a.commit')).toHaveCount(2);
+  await expect(shown.locator('pre').first()).toHaveText(`#12 ${HASH}\n`);
+});
+
+test('descriptions and code comments have links too', async ({ app }) => {
+  const references = [{ text: '#12', url: `${ATLAS}/pull/12` }];
+  const [thread] = inbox();
+  Object.assign(thread, { description: 'After #12.', references });
+  thread.events = [
+    event('review_comment', new Date().toISOString(), {
+      mentions_me: true,
+      code_comments: [codeComment({ text: 'As in #12.', references })],
+      code_comment_count: 1,
+    }),
+  ];
+  await app.open({ threads: [thread] });
+  await app.opener(LABELS).click();
+  await expect(app.details.locator('.md a.issue')).toHaveText(['#12', '#12']);
+});
+
+test('a reference cannot lead to anything but a web address', async ({ app }) => {
+  const shown = await read(app, 'See #12.', [
+    { text: '#12', url: 'javascript:alert(1)' },
+  ]);
+  await expect(shown).toHaveText('See #12.');
+  await expect(shown.locator('a')).toHaveCount(0);
 });
 
 test('names and titles are only ever text', async ({ app }) => {

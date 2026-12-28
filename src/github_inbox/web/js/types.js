@@ -4,10 +4,15 @@
  * The first part is what the server sends. model.py is the authority on it, and
  * explains the fields. Times are ISO 8601 text in UTC, and '' means "not set".
  *
+ * @typedef {object} Reference An issue, pull request or commit that GitHub found in a text.
+ * @property {string} text As GitHub shows it.
+ * @property {string} url
+ *
  * @typedef {object} CodeComment A comment on a line of code.
  * @property {string} path
  * @property {number | null} line
  * @property {string} text In Markdown, like every text here.
+ * @property {Reference[]} [references] Missing in what was saved long ago, here and below.
  * @property {string} url
  * @property {string} diff The lines it is about.
  *
@@ -16,6 +21,7 @@
  * @property {string} actor A login, or the plain name of a commit's author.
  * @property {string} at
  * @property {string} text
+ * @property {Reference[]} [references]
  * @property {string} url
  * @property {boolean} bot
  * @property {boolean} mentions_me
@@ -53,6 +59,7 @@
  * @property {string} state open, draft, merged, closed, not planned, failed or ''.
  * @property {string} author
  * @property {string} description
+ * @property {Reference[]} [references] In the description.
  * @property {string} created_at
  * @property {string} updated_at
  * @property {string} my_last_action_at

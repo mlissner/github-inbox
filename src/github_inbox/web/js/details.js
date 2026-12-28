@@ -1,7 +1,7 @@
 /**
  * The open thread: what it is, why it is here, and what people said.
  *
- * @import {Item, Thread, ThreadEvent} from './types.js'
+ * @import {CodeComment, Item, Reference, Thread, ThreadEvent} from './types.js'
  */
 import { closeThread, showRules } from './actions.js';
 import { actionButtons } from './buttons.js';
@@ -352,7 +352,7 @@ function description(item, isMessage) {
       `Description by ${orYou(item.author)}, ${day(item.created_at)}`,
       long && h('span', { class: 'preview' }, plain(text).slice(0, LONG.characters)),
     ),
-    comment(item, text),
+    comment(item, text, item.references),
   );
 }
 
@@ -396,7 +396,7 @@ function eventBlock(item, event, isNew = false) {
         !own && Boolean(kind) && adjustRule(item, event),
       ),
       event.kind === 'commits' && event.text && commitList(event.text),
-      speech && comment(item, event.text),
+      speech && comment(item, event.text, event.references),
       notes.map((note) => codeNote(item, note)),
       missing > 0 &&
         h('p', { class: 'note' }, `${count(missing, 'more code comment')} on GitHub`),
@@ -404,9 +404,9 @@ function eventBlock(item, event, isNew = false) {
   );
 }
 
-/** @param {Item} item @param {string} text */
-const comment = (item, text) =>
-  markdown(text, state.status.login, item.repo.split('/')[0]);
+/** @param {Item} item @param {string} text @param {Reference[]} [references] */
+const comment = (item, text, references) =>
+  markdown(text, state.status.login, item.repo.split('/')[0], references);
 
 /** @param {Item} item @param {ThreadEvent} event */
 function adjustRule(item, event) {
@@ -436,7 +436,7 @@ const commitList = (titles) =>
     ),
   );
 
-/** @param {Item} item @param {import('./types.js').CodeComment} note */
+/** @param {Item} item @param {CodeComment} note */
 function codeNote(item, note) {
   /** @param {string} line */
   const change = (line) => ({ '+': 'p', '-': 'm' })[line[0]];
@@ -456,6 +456,6 @@ function codeNote(item, note) {
           .split('\n')
           .map((line) => h('span', { class: change(line) }, `${line}\n`)),
       ),
-    comment(item, note.text),
+    comment(item, note.text, note.references),
   );
 }

@@ -17,6 +17,7 @@ from .model import (
     parse_time,
     shift,
 )
+from .references import find_references
 from .timeline import Raw, Timeline, login_of, tidy
 
 ACTIVITY_DAYS = 14  # how much activity a thread shows
@@ -68,6 +69,7 @@ def outline(note: Notification, loading: bool = False) -> Thread:
         "state": "",
         "author": "",
         "description": "",
+        "references": [],
         "created_at": "",
         "updated_at": note.updated_at,
         "my_last_action_at": "",
@@ -123,14 +125,15 @@ class ThreadBuilder:
 
     def _conversation(self, note: Notification, since: str) -> Thread:
         path = f"/repos/{note.repo}/issues/{note.number}"
-        issue = self.github.get(path)
+        issue = self.github.get(path, html=True)
         is_pull = "pull_request" in issue
         pull_path = f"/repos/{note.repo}/pulls/{note.number}"
         code_comments: list[Raw] = []
         if is_pull:
-            code_comments = self.github.get_all(f"{pull_path}/comments")
+            code_comments = self.github.get_all(f"{pull_path}/comments", html=True)
         timeline = Timeline(self.me, note.repo.split("/")[0], self._see)
-        timeline.read(issue, self.github.get_all(f"{path}/timeline"), code_comments)
+        history = self.github.get_all(f"{path}/timeline", html=True)
+        timeline.read(issue, history, code_comments)
 
         events, state = timeline.events, state_of(issue)
         window = shift(min(note.updated_at, issue["updated_at"]), days=-ACTIVITY_DAYS)
@@ -149,6 +152,7 @@ class ThreadBuilder:
                 "state": state,
                 "author": self._see(issue["user"]),
                 "description": tidy(issue.get("body"), 8000),
+                "references": find_references(issue.get("body_html")),
                 "created_at": issue["created_at"],
                 "updated_at": issue["updated_at"],
                 "my_last_action_at": timeline.my_last_action_at,
@@ -219,10 +223,11 @@ class ThreadBuilder:
         return thread
 
     def _release_or_commit(self, note: Notification) -> Thread:
-        raw, thread = self.github.get(note.api_url), outline(note)
+        raw, thread = self.github.get(note.api_url, html=True), outline(note)
         text = raw.get("body") or (raw.get("commit") or {}).get("message")
         event = thread["events"][0]
         event["text"], event["url"] = tidy(text, 8000), raw.get("html_url", "")
+        event["references"] = find_references(raw.get("body_html"))
         if raw.get("author") and event["kind"] == "other":
             event["actor"] = thread["author"] = self._see(raw["author"])
         thread["url"] = raw.get("html_url") or thread["url"]

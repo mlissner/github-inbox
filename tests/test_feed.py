@@ -3,12 +3,14 @@
 import unittest
 from typing import Any, override
 
-from fake_github import ME, FakeGitHub, Raw, at, said, sample, user
+from fake_github import ME, FakeGitHub, Raw, at, rendered, said, sample, user
 from support import event, notification
 
 from github_inbox import feed, github
 from github_inbox.github import GitHub, GitHubError
 from github_inbox.model import Notification, Thread
+
+TWELVE = [{"text": "#12", "url": "https://github.com/acme/atlas/issues/12"}]
 
 
 class Building(unittest.TestCase):
@@ -36,6 +38,14 @@ class Building(unittest.TestCase):
         self.assertIsNone(thread["pull"])
         self.assertIn("ben-okafor", self.builder.avatars)
 
+    def test_references(self) -> None:
+        self.gh.issues["acme/atlas/1"].update(body_html=rendered("Like #12"))
+        self.gh.timelines["acme/atlas/1"] = [said("ben-okafor", "#12?", at(hours=1))]
+        thread, requests = self.build("1"), len(self.gh.requests)
+        self.assertEqual(thread.get("references"), TWELVE)
+        self.assertEqual(thread["events"][-1].get("references"), TWELVE)
+        self.assertEqual(requests, 2, "they need no request of their own")
+
     def test_pull_request(self) -> None:
         thread = self.build("2")
         self.assertEqual(thread["relations"], ["reviewer"])
@@ -61,8 +71,9 @@ class Building(unittest.TestCase):
         release, discussion = self.build("4"), self.build("6")
         self.assertEqual(
             (release["events"][0]["actor"], release["events"][0]["text"]),
-            ("ana-lopez", "Faster tiles."),
+            ("ana-lopez", "Faster tiles. See #12."),
         )
+        self.assertEqual(release["events"][0].get("references"), TWELVE)
         self.assertEqual(
             (discussion["kind"], discussion["subject"]), ("other", "discussion")
         )

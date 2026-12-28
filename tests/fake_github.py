@@ -1,6 +1,7 @@
 """A stand-in for GitHub's API with made-up people and repositories."""
 
 import json
+import re
 import threading
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
@@ -66,6 +67,8 @@ class FakeGitHub:
                 )
                 if self.command in fake.unconfirmed:
                     status, out = 502, {"message": "Bad Gateway"}
+                if "full" not in headers.get("accept", ""):
+                    out = without_html(out)
                 data = b"" if status in (204, 205, 304) else json.dumps(out).encode()
                 self.send_response(status)
                 self.send_header("Content-Length", str(len(data)))
@@ -123,6 +126,7 @@ class FakeGitHub:
             "created_at": at(days=3),
             "updated_at": updated,
             "body": body,
+            "body_html": rendered(body),
             "html_url": f"https://github.com/{repo}/{page}/{number}",
             "labels": [],
             "assignees": [],
@@ -248,7 +252,8 @@ class FakeGitHub:
                 }
             if rest[0] == "releases":
                 return 200, {
-                    "body": "Faster tiles.",
+                    "body": "Faster tiles. See #12.",
+                    "body_html": rendered("Faster tiles. See #12."),
                     "html_url": f"https://github.com/{repo}/releases/tag/v2",
                     "author": user("ana-lopez"),
                 }
@@ -340,6 +345,23 @@ class FakeGitHub:
         return 200, issue
 
 
+def without_html(answer: Any) -> Any:
+    """GitHub renders texts only when asked to."""
+    if isinstance(answer, list):
+        return [without_html(one) for one in answer]
+    if isinstance(answer, dict):
+        return {k: v for k, v in answer.items() if k != "body_html"}
+    return answer
+
+
+def rendered(text: Any) -> str:
+    """A text as GitHub renders it, here with only its links to issues."""
+    link = (
+        r'<a class="issue-link" href="https://github.com/acme/atlas/issues/\1">#\1</a>'
+    )
+    return re.sub(r"#(\d+)", link, str(text or ""))
+
+
 def api_comment(raw: Raw) -> Raw:
     """A comment as its own endpoint has it, from the one in a timeline."""
     return {**{k: v for k, v in raw.items() if k != "event"}, "user": raw["actor"]}
@@ -351,6 +373,7 @@ def said(who: str, text: str, when: str) -> Raw:
         "actor": user(who),
         "created_at": when,
         "body": text,
+        "body_html": rendered(text),
         "html_url": "https://github.com/acme/atlas/issues/1#issuecomment-1",
     }
 

@@ -4,7 +4,7 @@ import unittest
 from collections.abc import Iterable
 from typing import Any
 
-from fake_github import ME, Raw, said, user
+from fake_github import ME, Raw, rendered, said, user
 
 from github_inbox.timeline import Timeline, find_mentions, tidy
 
@@ -33,6 +33,7 @@ def code(review: int, text: str, line: int = 3) -> Raw:
         "path": "map.py",
         "line": line,
         "body": text,
+        "body_html": rendered(text),
         "html_url": "https://github.com/acme/atlas/pull/1#r1",
         "user": user("ana-lopez"),
         "created_at": day(5),
@@ -122,6 +123,21 @@ class Events(unittest.TestCase):
         )
         self.assertTrue(event["mentions_me"])
         self.assertEqual(event["code_comments"][0]["diff"], " a\n b\n c\n+d")
+
+    def test_references_in_reviews_and_code_comments(self) -> None:
+        review = {
+            "event": "reviewed",
+            "id": 9,
+            "state": "approved",
+            "body": "After #2",
+            "body_html": rendered("After #2"),
+            "user": user("ben-okafor"),
+            "submitted_at": day(5),
+        }
+        event = read(review, comments=[code(9, "As in #3")]).events[-1]
+        found = [event.get("references"), event["code_comments"][0].get("references")]
+        texts = [[r["text"] for r in references or []] for references in found]
+        self.assertEqual(texts, [["#2"], ["#3"]])
 
     def test_replies_without_their_review_still_show(self) -> None:
         event = read(comments=[code(8, "Reply")]).events[-1]

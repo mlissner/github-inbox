@@ -27,6 +27,7 @@ Plain JavaScript modules that the browser loads as they are. There is no build s
 | `renew.js`                                                                               | Loads the page again when the app has a newer one                                                |
 | `keyboard.js`, `columns.js`                                                              | Shortcuts, and the dividers between the columns                                                  |
 | `markdown.js`                                                                            | Turns comments into HTML that is safe to show                                                    |
+| `references.js`                                                                          | Which words in a text are an issue, pull request or commit. No page in here                      |
 | `dom.js`                                                                                 | Makes elements, and keeps the keyboard focus through a redraw                                    |
 | `types.js`                                                                               | The shapes of the data, for the type checker                                                     |
 
