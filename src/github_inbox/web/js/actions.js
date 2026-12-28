@@ -1,0 +1,149 @@
+/**
+ * What you can do: move around, and change threads and rules.
+ *
+ * @import {Action} from './marks.js'
+ * @import {Box, Mark, Rules, Tab} from './types.js'
+ */
+import { post } from './api.js';
+import { saveAction, saveRules, saveUndo } from './connection.js';
+import { $ } from './dom.js';
+import { markAfter, UNMARKED } from './marks.js';
+import { listed, PAGE_SIZE, redraw, rejudge, state, threadOf } from './state.js';
+import { iso, when } from './time.js';
+import { say } from './toast.js';
+import { count } from './words.js';
+
+/* ---------- moving around ---------- */
+
+/** @param {{view?: Box | 'rules', repo?: string, tab?: Tab | 'all'}} to */
+export function show({ view = 'inbox', repo = '', tab = state.tab }) {
+  Object.assign(state, {
+    view,
+    repo,
+    tab,
+    openId: '',
+    menuOpen: false,
+    limit: PAGE_SIZE,
+  });
+  state.checked.clear();
+  redraw();
+  $('main').scrollTop = 0;
+}
+
+/** @param {string} repo */
+export function showRules(repo) {
+  state.ruleRepo = repo;
+  show({ view: 'rules' });
+}
+
+/** @param {string} query */
+export function search(query) {
+  state.query = query;
+  const view = state.view === 'rules' ? 'inbox' : state.view;
+  show({ view, repo: state.repo, tab: query ? 'all' : state.tab });
+}
+
+/** @param {string} id */
+export function openThread(id) {
+  const thread = threadOf(id);
+  if (!thread) return;
+  if (state.openId !== id) state.readBefore = thread.mark.read_until;
+  state.openId = id;
+  state.menuOpen = false;
+  if (thread.unread) act('read', [id], { quiet: true });
+  else redraw();
+  // lets the server fetch newer details; it doesn't matter if this fails
+  post('refresh', { id }).catch(() => {});
+}
+
+export function closeThread() {
+  state.openId = '';
+  redraw();
+}
+
+/* ---------- changing threads ---------- */
+
+/** @type {Record<Action, string>} */
+const DID = {
+  done: 'Marked done',
+  read: 'Marked read',
+  unread: 'Marked unread',
+  unsubscribe: 'Unsubscribed',
+  subscribe: 'Subscribed again',
+  return: 'Back in the inbox',
+  snooze: 'Snoozed until ',
+};
+
+/**
+ * Does something to threads, and offers to undo it. The page shows the outcome at once.
+ *
+ * @param {Action} action
+ * @param {string[]} ids
+ * @param {{until?: string, quiet?: boolean}} [options]
+ */
+export function act(action, ids, { until = '', quiet = false } = {}) {
+  const now = iso(Date.now());
+  const order = listed().map((thread) => thread.item.id);
+  /** What was on screen: the server covers no more than that. @type {Record<string, string>} */
+  const versions = {};
+  /** @type {Map<string, Mark>} */
+  const old = new Map();
+  for (const id of ids) {
+    const item = state.items.get(id);
+    if (!item) continue;
+    const mark = state.marks.get(id) ?? UNMARKED;
+    versions[id] = item.version;
+    old.set(id, mark);
+    state.marks.set(id, markAfter(action, mark, item, now, until));
+  }
+  const acted = saveAction(action, versions, until);
+  rejudge();
+  if (!quiet) {
+    state.checked.clear();
+    const what = DID[action] + (until && when(until));
+    const undo = () => {
+      for (const [id, mark] of old) state.marks.set(id, mark);
+      saveUndo([...old.keys()], acted);
+      rejudge();
+      redraw();
+    };
+    say(ids.length > 1 ? `${what}, ${count(ids.length, 'thread')}` : what, undo);
+  }
+  const leaves = action !== 'read' && action !== 'unread';
+  if (leaves && ids.includes(state.openId)) openNext(order, ids);
+  else redraw();
+}
+
+/**
+ * Goes on to the next thread in the list, or back to the list where only one fits.
+ *
+ * @param {string[]} order
+ * @param {string[]} gone
+ */
+function openNext(order, gone) {
+  const at = order.indexOf(state.openId);
+  const left = [...order.slice(at + 1), ...order.slice(0, Math.max(at, 0)).reverse()];
+  const next = left.find((id) => !gone.includes(id));
+  if (next && !matchMedia('(max-width: 820px)').matches) openThread(next);
+  else closeThread();
+}
+
+/* ---------- changing rules ---------- */
+
+/**
+ * @param {string} repo '' for the defaults.
+ * @param {Record<string, string>} levels '' goes back to the default.
+ */
+export function setRules(repo, levels) {
+  const { defaults, repos } = state.rules;
+  if (repo) {
+    const own = { ...repos[repo], ...levels };
+    state.rules = { defaults, repos: { ...repos, [repo]: own } };
+    saveRules({ repos: { [repo]: levels } });
+  } else {
+    state.rules = { defaults: { ...defaults, ...levels }, repos };
+    saveRules({ defaults: levels });
+  }
+  rejudge();
+  redraw();
+}

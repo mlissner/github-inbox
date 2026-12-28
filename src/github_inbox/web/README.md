@@ -1,0 +1,41 @@
+# The page
+
+Plain JavaScript modules that the browser loads as they are. There is no build step: edit a file and reload. To run it with made-up threads, use the browser tests (`npm run test:page -- --ui`).
+
+## How it works
+
+`state.js` holds everything the page knows. Something changes the state, then calls `redraw()`, and the page is drawn again from the state. The parts of the page never change each other.
+
+```
+ server ── api.js ── connection.js ──> state.js ──> judge.js decides where each thread goes
+   ^                     ^               │
+   │                     │               └─ redraw() ─> nav.js, list.js, details.js, rules-page.js
+   └──── changes ─── actions.js <──────── buttons, menus and keys ───────┘
+```
+
+| Files                                                                                    | What they do                                                                                     |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `rules.js`, `judge.js`, `marks.js`                                                       | Which events enter the inbox, where a thread goes, and what each action records. No page in here |
+| `words.js`, `time.js`                                                                    | The sentences and times on the page. No page in here either                                      |
+| `state.js`, `actions.js`                                                                 | What the page knows, and everything a person can do to it                                        |
+| `api.js`, `connection.js`                                                                | Requests and signing in; sending changes in order and waiting for news                           |
+| `nav.js`, `list.js`, `details.js`, `rules-page.js`                                       | One part of the page each                                                                        |
+| `buttons.js`, `menus.js`, `popover.js`, `toast.js`, `status.js`, `people.js`, `icons.js` | Pieces those parts share                                                                         |
+| `keyboard.js`, `columns.js`                                                              | Shortcuts, and the dividers between the columns                                                  |
+| `markdown.js`                                                                            | Turns comments into HTML that is safe to show                                                    |
+| `dom.js`                                                                                 | Makes elements, and keeps the keyboard focus through a redraw                                    |
+| `types.js`                                                                               | The shapes of the data, for the type checker                                                     |
+
+`main.js` starts it all. `vendor/` holds published libraries: change them with `npm run vendor`, never by hand.
+
+## Rules to keep
+
+- **Text from GitHub is untrusted.** Give it to `h()`, which only makes text, or to `markdown()`, which only lets through the tags and attributes it lists. Make links with `link()`, which refuses anything but web addresses. Never set `innerHTML`; the server's content security policy blocks it. Inline styles are blocked too, so use a class.
+- **A redraw replaces elements**, so give anything that can have the focus a `data-focus` name. That is how the focus finds its way back.
+- **A count says what it counts**, a picture of a person has their name beside it, and every row says why it is there.
+- **Icons are decoration.** A button with only an icon needs an `aria-label`.
+
+## Tests
+
+- `npm test` checks the modules that have no page in them, in a second.
+- `npm run test:page` opens the page in Chromium against the app's real server, with made-up threads and no GitHub. Run `npx playwright install chromium` once before. `tests/page/comments.spec.js` attacks the page with hostile comments: add to it when you change `markdown.js`.

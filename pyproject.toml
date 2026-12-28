@@ -1,0 +1,51 @@
+[project]
+name = "github-inbox"
+version = "0.1.0"
+description = "A local inbox for GitHub notifications"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/mlissner/github-inbox"
+
+[project.scripts]
+github-inbox = "github_inbox.cli:main"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/github_inbox"]
+
+# Tools for working on the app. People who install it don't get these.
+[dependency-groups]
+dev = [
+    "pre-commit>=4",
+    "pyrefly>=1.5",
+    "ruff>=0.17",
+]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",  # style, including lines over 88 characters
+    "F",       # mistakes, such as unused or undefined names
+    "I",       # import order
+    "B",       # likely bugs
+    "C4", "SIM", "UP",  # simpler or more current ways to write something
+    "RUF",
+]
+ignore = ["RUF001"]  # the text people read uses curly quotes
+
+[tool.pyrefly]
+project-includes = ["src", "tests"]
+search-path = ["src", "tests"]
+python-version = "3.12"
+preset = "strict"
+enabled-ignores = []  # comments can't silence an error: fix the types
+
+[tool.pyrefly.errors]
+unannotated-return = "error"

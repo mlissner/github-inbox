@@ -1,0 +1,247 @@
+"""A small client for the parts of GitHub's API that the inbox uses."""
+
+import http.client
+import json
+import os
+import subprocess
+import time
+import urllib.error
+import urllib.request
+from email.message import Message
+from typing import Any, override
+from urllib.parse import urlsplit
+
+from .model import Notification
+
+API = os.environ.get("GITHUB_INBOX_API", "https://api.github.com")
+ATTEMPTS = 3
+
+
+class GitHubError(Exception):
+    """A request that failed. Status 0 means that GitHub could not be reached."""
+
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+
+    @property
+    def temporary(self) -> bool:
+        """Whether the same request may work later."""
+        return self.status in (0, 401, 429) or self.status >= 500
+
+
+class _SameHostRedirects(urllib.request.HTTPRedirectHandler):
+    """urllib sends the token along wherever a redirect points, so stay on the API."""
+
+    @override
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: Any,
+        code: int,
+        msg: str,
+        headers: http.client.HTTPMessage,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        if not newurl.startswith(API + "/"):
+            raise GitHubError(502, "GitHub redirected a request to another site.")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def find_token() -> str | None:
+    """GITHUB_INBOX_TOKEN if it is set, otherwise the login of the `gh` tool."""
+    if token := os.environ.get("GITHUB_INBOX_TOKEN", "").strip():
+        return token
+    gh = _find_gh()
+    if not gh:
+        return None
+    # Without the host, gh could answer with the token of an enterprise server.
+    command = [gh, "auth", "token", "--hostname", "github.com"]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return result.stdout.strip() or None
+
+
+def _find_gh() -> str | None:
+    """The full path of `gh`. Windows would otherwise try the current folder first."""
+    name = "gh.exe" if os.name == "nt" else "gh"
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        path = os.path.join(folder, name)
+        if os.path.isabs(folder) and os.path.isfile(path) and os.access(path, os.X_OK):
+            return path
+    return None
+
+
+def _check_api(address: str) -> None:
+    """The token goes to this address, so it must be encrypted or on this computer."""
+    url = urlsplit(address)
+    if url.scheme != "https" and url.hostname not in ("127.0.0.1", "localhost"):
+        raise ValueError("GITHUB_INBOX_API must start with https://")
+
+
+class GitHub:
+    def __init__(self, token: str) -> None:
+        _check_api(API)
+        self.token = token
+        self.remaining: int | None = None  # requests left this hour
+        self.poll_interval = 60  # seconds GitHub asks to wait between polls
+        self._blocked_until = 0.0
+        self._last_modified = ""
+        self._opener = urllib.request.build_opener(_SameHostRedirects)
+
+    # ---- requests ----
+
+    def get(self, path: str) -> Any:
+        return self._request("GET", path)[0]
+
+    def get_all(
+        self, path: str, page_size: int = 100, max_pages: int = 20
+    ) -> list[Any]:
+        """Every page of a list."""
+        found: list[Any] = []
+        separator = "&" if "?" in path else "?"
+        for page in range(1, max_pages + 1):
+            batch = self.get(f"{path}{separator}per_page={page_size}&page={page}")
+            found += batch
+            if len(batch) < page_size:
+                break
+        return found
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        body: Any = None,
+        headers: dict[str, str] | None = None,
+    ) -> tuple[Any, Message]:
+        """Send a request. Only reads are repeated after a failure."""
+        if time.time() < self._blocked_until:
+            raise GitHubError(
+                429, "GitHub’s request limit is used up. Syncing resumes by itself."
+            )
+        if not path.startswith("/") and not path.startswith(API + "/"):
+            raise ValueError(f"not a GitHub API address: {path}")
+        request = urllib.request.Request(
+            path if path.startswith(API + "/") else API + path,
+            method=method,
+            data=None if body is None else json.dumps(body).encode(),
+            headers={
+                "Authorization": f"Bearer {self.token}",
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+                "User-Agent": "github-inbox",
+                **(headers or {}),
+            },
+        )
+        attempts = ATTEMPTS if method == "GET" else 1
+        for attempt in range(1, attempts + 1):
+            try:
+                with self._opener.open(request, timeout=30) as response:
+                    self._note_limit(response.headers)
+                    text = response.read()
+                    return (json.loads(text) if text else None), response.headers
+            except urllib.error.HTTPError as error:
+                failure = self._failure(error)
+            except (OSError, http.client.HTTPException) as error:
+                reason = getattr(error, "reason", error)
+                failure = GitHubError(0, f"GitHub could not be reached ({reason}).")
+            retry = failure.status == 0 or failure.status >= 500
+            if attempt == attempts or not retry:
+                raise failure
+            time.sleep(attempt)
+        raise AssertionError("unreachable")
+
+    def _note_limit(self, headers: Message) -> None:
+        left = headers.get("X-RateLimit-Remaining", "")
+        if left.isdigit():
+            self.remaining = int(left)
+
+    def _failure(self, error: urllib.error.HTTPError) -> GitHubError:
+        self._note_limit(error.headers)
+        try:
+            message = str(json.loads(error.read()).get("message", ""))
+        except (ValueError, AttributeError):
+            message = ""
+        retry_after = error.headers.get("Retry-After", "")
+        used_up = error.headers.get("X-RateLimit-Remaining") == "0"
+        limited = retry_after or used_up or "rate limit" in message.lower()
+        if error.code in (403, 429) and limited:
+            reset = error.headers.get("X-RateLimit-Reset", "")
+            if retry_after.isdigit():
+                self._blocked_until = time.time() + int(retry_after)
+            elif used_up and reset.isdigit():
+                self._blocked_until = float(reset)
+            else:
+                self._blocked_until = time.time() + 60
+            text = "GitHub’s request limit is used up. Syncing resumes by itself."
+            return GitHubError(429, text)
+        return GitHubError(
+            error.code, f"GitHub answered {error.code}: {message or error.reason}"
+        )
+
+    # ---- reading notifications ----
+
+    def me(self) -> str:
+        return str(self.get("/user")["login"])
+
+    def notifications(self, since: str) -> list[Notification]:
+        """Everything since a time, in the inbox or done.
+
+        The inbox is read last. A thread that moves between the two requests then counts
+        as being in the inbox, where it can't be missed.
+        """
+        found: dict[str, Notification] = {}
+        for done in (True, False):
+            path = f"/notifications?all=true&is_done={str(done).lower()}&since={since}"
+            for raw in self.get_all(path, page_size=50, max_pages=60):
+                found[raw["id"]] = Notification.from_api(raw, done)
+        return list(found.values())
+
+    def notifications_changed(self) -> bool:
+        """Whether anything changed since the last call. A "no" is free of charge."""
+        headers = (
+            {"If-Modified-Since": self._last_modified} if self._last_modified else {}
+        )
+        try:
+            _, answer = self._request(
+                "GET", "/notifications?all=true&per_page=50", headers=headers
+            )
+        except GitHubError as error:
+            if error.status == 304:
+                return False
+            raise
+        self._last_modified = answer.get("Last-Modified", "")
+        interval = answer.get("X-Poll-Interval", "")
+        self.poll_interval = max(60, int(interval)) if interval.isdigit() else 60
+        return True
+
+    def notification_version(self, notification_id: str) -> str:
+        return str(self.get(f"/notifications/threads/{notification_id}")["updated_at"])
+
+    def is_muted(self, notification_id: str) -> bool | None:
+        """None when GitHub keeps no subscription for this thread."""
+        try:
+            found = self.get(f"/notifications/threads/{notification_id}/subscription")
+        except GitHubError as error:
+            if error.status == 404:
+                return None
+            raise
+        return bool(found["ignored"] or not found["subscribed"])
+
+    # ---- changing notifications: the only requests that write ----
+
+    def mark_read(self, notification_id: str) -> None:
+        self._request("PATCH", f"/notifications/threads/{notification_id}")
+
+    def mark_done(self, notification_id: str) -> None:
+        self._request("DELETE", f"/notifications/threads/{notification_id}")
+
+    def set_muted(self, notification_id: str, muted: bool) -> None:
+        """Deleting the subscription would not quiet a thread in a watched repository.
+
+        Ignoring it does, until I comment or someone mentions me.
+        """
+        path = f"/notifications/threads/{notification_id}/subscription"
+        self._request("PUT", path, {"ignored": muted})
