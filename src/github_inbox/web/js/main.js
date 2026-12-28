@@ -30,6 +30,8 @@ drawWith(({ details = true } = {}) => {
     $('app').classList.toggle('menu', state.menuOpen);
     $('menu').setAttribute('aria-expanded', String(state.menuOpen));
   });
+  // #top stays in view, and is taller where the sections wrap: don't scroll rows under it
+  $('main').style.scrollPaddingTop = `${$('top').offsetHeight + 12}px`;
   $('main').scrollTop = scrollTop;
   drawStatus();
 });

@@ -314,7 +314,7 @@ nav [aria-current="page"] small {
 }
 main {
   overflow-y: auto;
-  scroll-padding: 110px 0 12px;
+  scroll-padding: 12px 0; /* main.js adds the height of #top */
   outline: 0;
   position: relative;
 }
@@ -341,7 +341,7 @@ main {
 .tabs {
   display: flex;
   padding: 0 8px;
-  overflow-x: auto;
+  flex-wrap: wrap;
 }
 .tabs button {
   flex: none;
