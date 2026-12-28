@@ -200,6 +200,9 @@ class Handler(BaseHTTPRequestHandler):
                 known = int(since) if re.fullmatch(r"[0-9]{1,18}", since) else 0
                 view = self.app.engine.view(known, wait=LONG_POLL)
                 return _json({**view, "build": self.app.build}), JSON
+            if url.path == "/api/earlier":
+                thread_id = parse_qs(url.query).get("id", [""])[0]
+                return _json(self.app.engine.earlier(thread_id)), JSON
         elif page := self.app.pages.get(url.path):
             return page
         raise Refused(404, "There is nothing here.")

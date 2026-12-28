@@ -54,6 +54,8 @@ The inbox has three sections, and **All** shows them together:
 - **Your threads**: other activity in threads that you opened, joined or are assigned to.
 - **Watching**: everything else in your repositories.
 
+An open thread shows its description and the activity of the last 14 days. If there are older comments, a line at their place says how many. Click it to read them there. This doesn't use up any of your GitHub request limit.
+
 What you can do with a thread:
 
 - **Done** takes it out of the inbox until something new happens.

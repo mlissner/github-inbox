@@ -20,6 +20,7 @@ Plain JavaScript modules that the browser loads as they are. There is no build s
 | `state.js`, `actions.js`                                                                 | What the page knows, and everything a person can do to it                                        |
 | `api.js`, `connection.js`                                                                | Requests and signing in; sending changes in order and waiting for news                           |
 | `replies.js`, `composer.js`                                                              | Drafts, comments, closing and reopening; and the box for them below the thread                   |
+| `earlier.js`                                                                             | Gets the comments that a thread leaves out, when you open them                                   |
 | `nav.js`, `list.js`, `details.js`, `rules-page.js`                                       | One part of the page each                                                                        |
 | `buttons.js`, `menus.js`, `popover.js`, `toast.js`, `status.js`, `people.js`, `icons.js` | Pieces those parts share                                                                         |
 | `renew.js`                                                                               | Loads the page again when the app has a newer one                                                |

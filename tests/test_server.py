@@ -16,6 +16,7 @@ from typing import override
 from unittest import mock
 
 from fake_github import FakeGitHub, sample
+from support import event
 
 from github_inbox import access as access_module
 from github_inbox import github
@@ -159,6 +160,9 @@ class ServerTest(unittest.TestCase):
             headers = {"Origin": self.origin, **stranger}
             with self.subTest(headers=stranger):
                 self.assertEqual(self.status("GET", "/api/state", headers), 403)
+                self.assertEqual(
+                    self.status("GET", "/api/earlier?id=acme/atlas%231", headers), 403
+                )
                 for path in (
                     "actions",
                     "undo",
@@ -174,6 +178,23 @@ class ServerTest(unittest.TestCase):
                     self.assertEqual(
                         self.status("POST", f"/api/{path}", headers, "{}"), 403
                     )
+
+    def test_earlier_comments(self) -> None:
+        thread_id = "acme/atlas#1"
+        entry = self.engine.inbox.entry(thread_id)
+        assert entry
+        events = [event("2026-01-01T00:00:00Z", text="Hello")]
+        self.engine.inbox.save_details(thread_id, entry.thread, events)
+        for query, expected in (
+            ("?id=acme%2Fatlas%231", events),
+            ("?id=acme%2Fatlas%2399", events[:0]),
+            ("", events[:0]),
+        ):
+            with self.subTest(query=query):
+                status, _, body = self.ask("GET", f"/api/earlier{query}")
+                self.assertEqual(
+                    (status, json.loads(body)), (200, {"events": expected})
+                )
 
     def test_signing_in(self) -> None:
         origin = {"Origin": self.origin}

@@ -3,7 +3,7 @@
 import unittest
 from typing import Any, override
 
-from fake_github import ME, FakeGitHub, Raw, at, said, sample
+from fake_github import ME, FakeGitHub, Raw, at, said, sample, user
 from support import event, notification
 
 from github_inbox import feed, github
@@ -91,8 +91,59 @@ class Building(unittest.TestCase):
         thread = self.build("1")
         self.assertEqual(len(thread["events"]), feed.MAX_EVENTS)
         self.assertEqual(
-            (thread["events"][-1]["text"], thread["omitted_events"]), ("69", 11)
+            (thread["events"][-1]["text"], thread["omitted_events"]), ("69", 0)
         )
+        self.assertEqual(
+            [event["text"] for event in self.builder.earlier],
+            [str(n) for n in range(11)],
+        )
+        self.assertEqual(
+            thread["earlier"],
+            {"count": 11, "bots": 0, "last_at": self.builder.earlier[-1]["at"]},
+        )
+
+    def test_comments_in_the_middle_are_counted(self) -> None:
+        label = {
+            "event": "labeled",
+            "actor": user("ana-lopez"),
+            "created_at": at(days=38),
+            "label": {"name": "bug"},
+        }
+        self.gh.timelines["acme/atlas/1"] = [
+            said("ana-lopez", "first", at(days=40)),
+            said("deploy[bot]", "second", at(days=39)),
+            label,
+            said("ana-lopez", "context", at(days=30)),
+            said("ben-okafor", "new", at(minutes=5)),
+        ]
+        thread = self.build("1")
+        texts = [e["text"] for e in thread["events"] if e["kind"] == "comment"]
+        self.assertEqual(texts, ["context", "new"])
+        earlier = self.builder.earlier
+        self.assertEqual([e["text"] for e in earlier], ["first", "second"])
+        self.assertEqual(
+            thread["earlier"],
+            {"count": 2, "bots": 1, "last_at": earlier[-1]["at"]},
+        )
+        # the next thread has none of its own
+        self.assertEqual(self.build("3")["earlier"]["count"], 0)
+        self.assertEqual(self.builder.earlier, [])
+
+    def test_other_events_that_are_cut_are_counted_apart(self) -> None:
+        def label(n: int) -> Raw:
+            return {
+                "event": "labeled",
+                "actor": user("ana-lopez"),
+                "created_at": at(hours=90 - n),
+                "label": {"name": str(n)},
+            }
+
+        self.gh.timelines["acme/atlas/1"] = [
+            said("ana-lopez", "Hello", at(hours=91)),
+            *(label(n) for n in range(63)),
+        ]
+        thread = self.build("1")
+        self.assertEqual((thread["omitted_events"], thread["earlier"]["count"]), (4, 1))
 
 
 class Decisions(unittest.TestCase):

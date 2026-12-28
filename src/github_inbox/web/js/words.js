@@ -12,6 +12,18 @@ const thing = (item) => (item.kind === 'pull' ? 'pull request' : 'issue');
 /** @param {number} n @param {string} one @param {string} [many] */
 export const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/** What a thread leaves out, for you to open. @param {Item} item */
+export function earlierWords({ kind, earlier }) {
+  const { count: all, bots } = earlier;
+  const what =
+    kind === 'pull'
+      ? count(all, 'earlier comment or review', 'earlier comments and reviews')
+      : count(all, 'earlier comment');
+  if (!bots) return what;
+  if (bots === all) return `${what}, ${all === 1 ? 'by a bot' : 'all by bots'}`;
+  return `${what}, ${bots} by ${bots === 1 ? 'a bot' : 'bots'}`;
+}
+
 /** The repository's name without its owner. @param {string} repo */
 export const shortRepo = (repo) => repo.split('/')[1] ?? repo;
 

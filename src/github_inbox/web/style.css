@@ -920,6 +920,12 @@ aside details .ev {
 aside details > .md {
   padding-bottom: 20px;
 }
+aside details > .note {
+  margin: 0 0 16px;
+}
+aside details > .btn {
+  margin-bottom: 12px;
+}
 
 /* ---------- menus, messages and help ---------- */
 

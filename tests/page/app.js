@@ -7,7 +7,7 @@ import { inbox, ME } from '../js/sample.js';
 
 /**
  * @import {Locator, Page} from '@playwright/test'
- * @import {Item, Update} from '../../src/github_inbox/web/js/types.js'
+ * @import {Item, ThreadEvent, Update} from '../../src/github_inbox/web/js/types.js'
  */
 
 const SERVE = fileURLToPath(new URL('serve.py', import.meta.url));
@@ -20,7 +20,10 @@ const PYTHON =
  *
  * `send` sends the replies that wait, `refuse` has methods that GitHub then refuses, and
  * `build` makes the page out of date.
- * @typedef {{threads?: Item[], removed?: string[], warning?: string, notice?: string, build?: string, send?: boolean, refuse?: string[]}} News
+ * @typedef {{threads?: Item[], removed?: string[], warning?: string, notice?: string, build?: string, earlier?: Earlier, send?: boolean, refuse?: string[]}} News
+ *
+ * The comments that threads leave out, by thread.
+ * @typedef {Record<string, ThreadEvent[]>} Earlier
  *
  * What you did before, as model.py's SavedState keeps it.
  * @typedef {{read_at?: string, snoozed_until?: string, snoozed_at?: string, unsubscribed_at?: string}} Did
@@ -59,9 +62,9 @@ export class App {
     return JSON.parse(value);
   }
 
-  /** @param {{threads?: Item[], states?: Record<string, Did>}} [start] */
-  async open({ threads = inbox(), states = {} } = {}) {
-    const { address } = await this.#ask({ login: ME, threads, states });
+  /** @param {{threads?: Item[], states?: Record<string, Did>, earlier?: Earlier}} [start] */
+  async open({ threads = inbox(), states = {}, earlier = {} } = {}) {
+    const { address } = await this.#ask({ login: ME, threads, states, earlier });
     await this.page.goto(address);
     await expect(this.page.locator('#fresh')).toContainText('Updated');
   }
