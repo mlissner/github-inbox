@@ -1,4 +1,4 @@
-name: Tests
+name: CI
 on:
   push:
     branches: [main]
@@ -7,11 +7,11 @@ permissions:
   contents: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   UV_LOCKED: "1"
 jobs:
-  checks:
+  pre-commit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -22,13 +22,33 @@ jobs:
           cache: npm
       - run: npm ci
       - run: uv run pre-commit run --all-files --show-diff-on-failure
+        env:
+          SKIP: pyrefly,tsc # they have their own jobs below
+  python-types:
+    name: Python types (Pyrefly)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv run pyrefly check
       - name: Pyrefly must report an error that a comment tries to hide
         if: ${{ !cancelled() }}
         run: |
           echo 'x: int = "a"  # type: ignore  # pyrefly: ignore' > tests/hidden_error.py
           uv run pyrefly check tests/hidden_error.py | grep bad-assignment
-          rm tests/hidden_error.py
-  app:
+  page-types:
+    name: Page types (TypeScript)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx --no -- tsc
+  python-tests:
+    name: Python tests (${{ matrix.os }}, ${{ matrix.python }})
     strategy:
       fail-fast: false
       matrix:
@@ -43,7 +63,8 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
       - run: uv run github-inbox --help
       - run: uv run python -m unittest discover tests
-  page:
+  page-tests:
+    name: Page tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -55,3 +76,12 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:page
+  # Branch protection requires only this job, so the others can be renamed or added.
+  ci-passed:
+    name: CI passed
+    if: ${{ always() }}
+    needs: [pre-commit, python-types, page-types, python-tests, page-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
