@@ -139,6 +139,24 @@ class Events(unittest.TestCase):
         texts = [[r["text"] for r in references or []] for references in found]
         self.assertEqual(texts, [["#2"], ["#3"]])
 
+    def test_images_in_reviews_and_code_comments(self) -> None:
+        address = "https://github.com/acme/atlas/raw/main/map.png"
+        html = f'<img src="{address}">'
+        review = {
+            "event": "reviewed",
+            "id": 9,
+            "state": "approved",
+            "body": "Look",
+            "body_html": html,
+            "user": user("ben-okafor"),
+            "submitted_at": day(5),
+        }
+        note = {**code(9, "Here"), "body_html": html}
+        event = read(review, comments=[note]).events[-1]
+        image = {"source": address, "address": address}
+        self.assertEqual(event.get("images"), [image])
+        self.assertEqual(event["code_comments"][0].get("images"), [image])
+
     def test_replies_without_their_review_still_show(self) -> None:
         event = read(comments=[code(8, "Reply")]).events[-1]
         self.assertEqual(

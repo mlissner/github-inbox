@@ -6,6 +6,7 @@ another site's page. The page's own files are public code, so anyone on this com
 may load them. Everything under /api/, except signing in, needs the key from access.py.
 """
 
+import contextlib
 import hashlib
 import json
 import os
@@ -13,6 +14,7 @@ import re
 import socket
 import sys
 import threading
+import time
 import traceback
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -30,6 +32,7 @@ MAX_BODY = 2_000_000  # bytes
 LONG_POLL = 25  # seconds a request for changes waits for one
 QUEUE = 64  # connections that may wait while the app restarts itself
 FINISH = 2  # seconds that stopping waits for answers under way
+LINGER = 1  # second to take in what was still being sent, before hanging up
 IDLE = 60  # seconds before a silent connection is closed
 JSON = "application/json"
 TYPES = {
@@ -46,7 +49,8 @@ POLICY = [
     "style-src 'self'",
     "font-src 'self'",
     "connect-src 'self'",
-    "img-src 'self' https://avatars.githubusercontent.com",
+    # GitHub's own hosts, avatars included; images.py keeps to the same ones
+    "img-src 'self' https://github.com https://*.githubusercontent.com",
     "base-uri 'none'",
     "form-action 'none'",
     "frame-ancestors 'none'",
@@ -122,12 +126,28 @@ class Handler(BaseHTTPRequestHandler):
 
     # A new connection counts as a request under way until it is answered or closed.
     counted = True
+    unread = False  # whether the request may have a body that nobody read
 
     @override
     def finish(self) -> None:
         if self.counted:
             self.app.count(-1)
+        if self.unread:
+            self.take_in_the_rest()
         super().finish()
+
+    def take_in_the_rest(self) -> None:
+        """Hanging up on a body that is unread can lose the answer to it.
+
+        The system then resets the connection, and the browser reports that in place of
+        an answer that it hasn't read yet.
+        """
+        end = time.monotonic() + LINGER
+        with contextlib.suppress(OSError):
+            self.connection.shutdown(socket.SHUT_WR)
+            self.connection.settimeout(LINGER)
+            while time.monotonic() < end and self.rfile.read1(65536):
+                pass
 
     def do_GET(self) -> None:
         self.answer(self.get)
@@ -238,7 +258,9 @@ class Handler(BaseHTTPRequestHandler):
             "/api/rules": engine.set_rules,
             "/api/layout": engine.set_layout,
             "/api/sync": lambda body: engine.sync_now(),
-            "/api/refresh": lambda body: engine.refresh(body["id"]),
+            "/api/refresh": lambda body: engine.refresh(
+                body["id"], body.get("images") is True
+            ),
         }
         if url.path not in routes:
             raise Refused(404, "There is nothing here.")

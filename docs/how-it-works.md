@@ -12,6 +12,7 @@ GitHub's API
  feed.py     turns a notification into a thread: who did what, with the comments
      │       timeline.py reads the history of an issue or pull request for it
      │       references.py finds the issues and commits that a text refers to
+     │       images.py finds where GitHub serves the images in it
      │
  engine.py   syncs, sends changes and fetches details
      │       sync.py decides what changed on which side
@@ -52,6 +53,24 @@ Opening it takes no request to GitHub. The timeline has to be read from its star
 Finding out takes no extra request. The app asks for texts with GitHub's own HTML beside them (the `full` media type). `references.py` takes from that HTML the links that GitHub made by itself, and drops the rest. The page still renders the Markdown and cleans it, then links the words and shortens the addresses that are among these references. So GitHub's HTML never reaches the page, and nothing is linked that GitHub doesn't link.
 
 Threads saved by a version of the app that didn't do this get their links the next time their details are fetched, for example when you open them.
+
+### Images
+
+An image can't simply be loaded from the address in a comment:
+
+- An image on another site would tell that site that you read the comment, and when.
+- An image uploaded to GitHub needs a browser that is signed in to GitHub. The app's page is another site to GitHub, so its requests don't count as signed in.
+
+GitHub's HTML, which the app gets anyway for the links above, has addresses without these problems. An image from elsewhere has GitHub's own copy of it, on `camo.githubusercontent.com`. An uploaded one has an address on `private-user-images.githubusercontent.com` that works without signing in, for about five minutes. `images.py` takes these addresses from the HTML, if they are on GitHub's own hosts. The page puts them in place of the matching ones in the Markdown. The security policy allows images from the same hosts only, and an image without such an address is a link.
+
+The addresses that expire need some care:
+
+- An image that has loaded stays in the page's memory, and redraws use the same element. So it needs its address only once, also when you leave the thread and come back.
+- When an uploaded image doesn't load, the page asks the app to fetch the thread again (`POST /api/refresh` with `images: true`), which gives new addresses for all images in it. That takes the few requests that opening an old thread takes anyway. The app doesn't do it if it fetched the thread in the last minute, or is doing so already, and the page doesn't ask twice in 20 seconds for one image. Until the new address is here, and if it doesn't work either, there is a link.
+
+So that the text doesn't move when an image arrives, the page reserves its size. GitHub writes the size into the text of most uploaded images. For others the page knows it after the first time, and remembers it in `sessionStorage` for when it loads again.
+
+An image that is a file in a private repository stays a link. GitHub's HTML has no address for it that works without signing in, and getting it from the API would take a request for each.
 
 ## Syncing both ways
 
@@ -145,7 +164,7 @@ This has limits:
 - Programs that you run yourself can read the app's files and your `gh` login. The app can't protect you from those.
 - On Windows, the files are private because of the folder they are in. A folder set with `GITHUB_INBOX_DATA` gets no protection from the app.
 
-Comments are written by other people, so the page treats them as untrusted. DOMPurify cleans them, and a content security policy blocks scripts and any connection to other sites, apart from GitHub's avatar images. Images in comments are shown as links, because loading one would tell its host that you read the comment.
+Comments are written by other people, so the page treats them as untrusted. DOMPurify cleans them, and a content security policy blocks scripts and any connection to other sites, apart from images on GitHub's own hosts. [Images on other sites](#images) come from GitHub's copy, or are links, because loading one from its own site would tell that site that you read the comment.
 
 ## Restarting after a pull
 

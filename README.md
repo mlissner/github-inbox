@@ -58,6 +58,8 @@ The inbox has three sections, and **All** shows them together:
 
 An open thread shows its description and the activity of the last 14 days. If there are older comments, a line at their place says how many. Click it to read them there. This doesn't use up any of your GitHub request limit.
 
+Images show in place. Click one to enlarge it. They load only from GitHub, which keeps copies of images from other sites, so no other site learns that you read a comment. An image that can't be loaded is a link. That includes image files in a private repository, which need a browser that is signed in to GitHub.
+
 What you can do with a thread:
 
 - **Done** takes it out of the inbox until something new happens.

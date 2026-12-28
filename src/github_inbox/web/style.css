@@ -1012,6 +1012,29 @@ aside {
   padding: 0 3px;
   font-weight: 600;
 }
+.picture {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.picture button {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  cursor: zoom-in;
+}
+.picture img {
+  display: block;
+  max-width: 100%;
+  object-fit: contain;
+}
+/* the width decides, also where the column is narrower */
+.picture img[width] {
+  height: auto;
+}
 .il {
   margin-top: 10px;
   border: 1px solid var(--line);
@@ -1186,6 +1209,24 @@ dialog::backdrop {
 dialog h2 {
   margin: 0 0 12px;
   font-size: 18px;
+}
+#picture {
+  width: fit-content;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  padding: 12px;
+}
+#picture form {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 12px;
+}
+#enlarged img {
+  display: block;
+  max-width: 100%;
+  margin: auto;
 }
 dl {
   display: grid;

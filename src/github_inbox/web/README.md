@@ -32,6 +32,8 @@ Plain JavaScript modules that the browser loads as they are. There is no build s
 | `keyboard.js`, `columns.js`                                                              | Shortcuts, and the dividers between the columns                                                  |
 | `markdown.js`                                                                            | Turns comments into HTML that is safe to show                                                    |
 | `references.js`                                                                          | Which words in a text are an issue, pull request or commit. No page in here                      |
+| `images.js`                                                                              | Which image of a text is which of those that GitHub serves. No page in here                      |
+| `pictures.js`                                                                            | Loads those images, gets new addresses when they expire, and shows one larger                    |
 | `dom.js`                                                                                 | Makes elements, and keeps the keyboard focus through a redraw                                    |
 | `types.js`                                                                               | The shapes of the data, for the type checker                                                     |
 
@@ -41,6 +43,7 @@ Plain JavaScript modules that the browser loads as they are. There is no build s
 
 - **Text from GitHub is untrusted.** Give it to `h()`, which only makes text, or to `markdown()`, which only lets through the tags and attributes it lists. Make links with `link()`, which refuses anything but web addresses. Never set `innerHTML`; the server's content security policy blocks it. Inline styles are blocked too, so use a class.
 - **The reply box is the exception to redraws.** `composer.js` makes it once and then updates it, so that your cursor stays where it is.
+- **Images outlive redraws.** `pictures.js` keeps their elements and puts them back, because their addresses may have expired by then.
 - **A redraw replaces elements**, so give anything that can have the focus a `data-focus` name. That is how the focus finds its way back.
 - **The history follows the state.** To go somewhere, change the state and call `redraw()`; never call `history` yourself. A new filter or view belongs in `PLACE` in `places.js`, and is then saved, compared and restored with the rest.
 - **A count says what it counts**, a picture of a person has their name beside it, and every row says why it is there.

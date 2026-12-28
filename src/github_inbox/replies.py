@@ -17,6 +17,7 @@ from typing import Any, get_args
 
 from .feed import state_of
 from .github import GitHub, GitHubError
+from .images import find_images
 from .inbox import Entry, Inbox
 from .model import Event, Move, Reply, Thread, make_event, shift
 from .references import find_references
@@ -184,6 +185,7 @@ class Replies:
         at, url = comment["created_at"], comment["html_url"]
         event = make_event("comment", self.inbox.login, at, text, url)
         event["references"] = find_references(comment.get("body_html"))
+        event["images"] = find_images(comment.get("body_html"))
         with self.inbox.changed:
             # Before anything else can fail: what was posted must not be sent again.
             self._save(thread_id, text="", tried_text="", tried_at="")

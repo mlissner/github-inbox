@@ -4,6 +4,7 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+from .images import find_images
 from .model import CodeComment, Event, make_event
 from .references import find_references
 
@@ -125,6 +126,7 @@ class Timeline:
         if name == "commented":
             event = self._add("comment", who, at, raw.get("body"), raw["html_url"])
             event["references"] = find_references(raw.get("body_html"))
+            event["images"] = find_images(raw.get("body_html"))
             self._note_mentions(event, [raw.get("body")])
         elif name == "review_requested":
             self._review_request(raw, who, at)
@@ -159,6 +161,7 @@ class Timeline:
             kind, raw.get("user"), at, raw.get("body"), raw.get("html_url", "")
         )
         event["references"] = find_references(raw.get("body_html"))
+        event["images"] = find_images(raw.get("body_html"))
         self._attach_code(event, comments, [raw.get("body")])
 
     def _review_request(self, raw: Raw, who: Raw | None, at: str) -> None:
@@ -233,6 +236,7 @@ def code_comment(raw: Raw, limit: int) -> CodeComment:
         "line": raw.get("line") or raw.get("original_line"),
         "text": tidy(raw.get("body"), limit),
         "references": find_references(raw.get("body_html")),
+        "images": find_images(raw.get("body_html")),
         "url": raw["html_url"],
         "diff": "\n".join((raw.get("diff_hunk") or "").split("\n")[-4:])[-500:],
     }

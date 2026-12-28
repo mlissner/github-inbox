@@ -8,11 +8,16 @@
  * @property {string} text As GitHub shows it.
  * @property {string} url
  *
+ * @typedef {object} Image An image in a text.
+ * @property {string} source What the text shows.
+ * @property {string} address Where GitHub serves it.
+ *
  * @typedef {object} CodeComment A comment on a line of code.
  * @property {string} path
  * @property {number | null} line
  * @property {string} text In Markdown, like every text here.
  * @property {Reference[]} [references] Missing in what was saved long ago, here and below.
+ * @property {Image[]} [images]
  * @property {string} url
  * @property {string} diff The lines it is about.
  *
@@ -22,6 +27,7 @@
  * @property {string} at
  * @property {string} text
  * @property {Reference[]} [references]
+ * @property {Image[]} [images]
  * @property {string} url
  * @property {boolean} bot
  * @property {boolean} mentions_me
@@ -60,6 +66,7 @@
  * @property {string} author
  * @property {string} description
  * @property {Reference[]} [references] In the description.
+ * @property {Image[]} [images] In the description.
  * @property {string} created_at
  * @property {string} updated_at
  * @property {string} my_last_action_at

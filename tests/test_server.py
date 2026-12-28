@@ -412,6 +412,17 @@ class ServerTest(unittest.TestCase):
                 )
                 self.assertEqual(answer.count("HTTP/1.1 "), 1)
 
+    def test_a_refused_body_can_still_be_sent(self) -> None:
+        """Otherwise the connection is reset, and Windows can lose the answer."""
+        with socket.create_connection(("127.0.0.1", self.port), timeout=10) as c:
+            head = f"POST /api/sync HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n"
+            head += f"Origin: {self.origin}\r\nContent-Length: 3\r\n\r\n"
+            c.sendall(head.encode())
+            for _ in range(3):  # after a reset, the next one fails
+                time.sleep(0.1)
+                c.sendall(b"x")
+            self.assertIn(b" 403 ", c.recv(65536))
+
     def test_odd_versions_get_everything(self) -> None:
         for since in ("", "-1", "x", "²", "9" * 5000):
             with self.subTest(since=since[:9]):

@@ -44,12 +44,20 @@ class Reference(TypedDict):
     url: str
 
 
+class Image(TypedDict):
+    """An image in a text, and where GitHub serves it."""
+
+    source: str  # what the text shows, though an uploaded one has another address there
+    address: str  # for an uploaded one, it works for a few minutes only
+
+
 class CodeComment(TypedDict):
     path: str
     line: int | None
     text: str
     # Not in what was saved before the app had these, here and below.
     references: NotRequired[list[Reference]]
+    images: NotRequired[list[Image]]
     url: str
     diff: str
 
@@ -62,6 +70,7 @@ class Event(TypedDict):
     at: str
     text: str
     references: NotRequired[list[Reference]]
+    images: NotRequired[list[Image]]
     url: str
     bot: bool
     mentions_me: bool
@@ -120,6 +129,7 @@ class Thread(TypedDict):
     author: str
     description: str
     references: NotRequired[list[Reference]]  # in the description
+    images: NotRequired[list[Image]]  # in the description
     created_at: str
     updated_at: str
     my_last_action_at: str
@@ -176,6 +186,7 @@ def make_event(kind: str, actor: str, at: str, text: str = "", url: str = "") ->
         "at": at,
         "text": text,
         "references": [],
+        "images": [],
         "url": url,
         "bot": False,
         "mentions_me": False,

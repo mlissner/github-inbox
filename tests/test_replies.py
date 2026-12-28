@@ -45,6 +45,20 @@ class Sending(ReplyTest):
         references = self.thread(ONE)["events"][-1].get("references") or []
         self.assertEqual([r["text"] for r in references], ["#12"])
 
+    def test_images_in_a_comment(self) -> None:
+        self.sync()
+        address = "https://github.com/acme/atlas/raw/main/map.png"
+        posted = {
+            "body": f"![map]({address})",
+            "body_html": f'<img src="{address}">',
+            "created_at": at(),
+            "html_url": "https://github.com/acme/atlas/issues/1#issuecomment-1",
+        }
+        with mock.patch.object(self.engine.github, "comment", return_value=posted):
+            self.send(ONE, posted["body"])
+        images = self.thread(ONE)["events"][-1].get("images")
+        self.assertEqual(images, [{"source": address, "address": address}])
+
     def test_closing_for_a_reason_and_reopening(self) -> None:
         self.sync()
         issue = self.gh.issues["acme/atlas/1"]

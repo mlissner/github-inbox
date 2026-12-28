@@ -177,6 +177,7 @@ function onMove(event) {
 function goTo({ place, seen: then }, otherList) {
   closePopover({ giveBackFocus: false });
   $as('help', HTMLDialogElement).close();
+  $as('picture', HTMLDialogElement).close();
   const wasCovered = covered();
   if (otherList) {
     state.checked.clear();
