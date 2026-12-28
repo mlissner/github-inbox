@@ -17,6 +17,8 @@ from .programs import find_program
 
 API = os.environ.get("GITHUB_INBOX_API", "https://api.github.com")
 ATTEMPTS = 3
+# Adds "body_html" to each "body": the text as GitHub shows it.
+WITH_HTML = {"Accept": "application/vnd.github.full+json"}
 MAX_PEOPLE_PAGES = 5  # of 100 people, for the suggestions in one repository
 PEOPLE = """
 query($owner: String!, $name: String!, $after: String) {
@@ -119,17 +121,22 @@ class GitHub:
 
     # ---- requests ----
 
-    def get(self, path: str) -> Any:
-        return self._request("GET", path)[0]
+    def get(self, path: str, html: bool = False) -> Any:
+        return self._request("GET", path, headers=WITH_HTML if html else None)[0]
 
     def get_all(
-        self, path: str, page_size: int = 100, max_pages: int = 20
+        self,
+        path: str,
+        page_size: int = 100,
+        max_pages: int = 20,
+        html: bool = False,
     ) -> list[Any]:
         """Every page of a list."""
         found: list[Any] = []
         separator = "&" if "?" in path else "?"
         for page in range(1, max_pages + 1):
-            batch = self.get(f"{path}{separator}per_page={page_size}&page={page}")
+            query = f"per_page={page_size}&page={page}"
+            batch = self.get(f"{path}{separator}{query}", html)
             found += batch
             if len(batch) < page_size:
                 break
@@ -340,14 +347,14 @@ class GitHub:
 
     def comment(self, repo: str, number: int, text: str) -> Any:
         path = f"{_issue(repo, number)}/comments"
-        return self._request("POST", path, {"body": text})[0]
+        return self._request("POST", path, {"body": text}, WITH_HTML)[0]
 
     def find_comment(
         self, repo: str, number: int, author: str, text: str, since: str
     ) -> Any | None:
         """A comment that someone made after a time, if it is there."""
         path = f"{_issue(repo, number)}/comments?since={since}"
-        for comment in self.get_all(path):
+        for comment in self.get_all(path, html=True):
             by = (comment.get("user") or {}).get("login", "")
             if (
                 by.lower() == author.lower()

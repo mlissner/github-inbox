@@ -39,6 +39,12 @@ class Sending(ReplyTest):
         self.assertEqual((shown["actor"], shown["text"]), (ME, TEXT))
         self.assertIn(ONE, self.engine._queued, "the details are fetched again")
 
+    def test_references_in_a_comment(self) -> None:
+        self.sync()
+        self.send(ONE, "Same as #12")
+        references = self.thread(ONE)["events"][-1].get("references") or []
+        self.assertEqual([r["text"] for r in references], ["#12"])
+
     def test_closing_for_a_reason_and_reopening(self) -> None:
         self.sync()
         issue = self.gh.issues["acme/atlas/1"]

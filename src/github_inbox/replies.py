@@ -19,6 +19,7 @@ from .feed import state_of
 from .github import GitHub, GitHubError
 from .inbox import Entry, Inbox
 from .model import Event, Move, Reply, Thread, make_event, shift
+from .references import find_references
 from .timeline import MAX_TEXT, tidy
 
 MAX_LENGTH = 65_536  # characters that GitHub takes in a comment
@@ -169,6 +170,7 @@ class Replies:
         text = tidy(comment.get("body"), MAX_TEXT)
         at, url = comment["created_at"], comment["html_url"]
         event = make_event("comment", self.inbox.login, at, text, url)
+        event["references"] = find_references(comment.get("body_html"))
         with self.inbox.changed:
             # Before anything else can fail: what was posted must not be sent again.
             self._save(thread_id, text="", tried_text="", tried_at="")

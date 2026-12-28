@@ -7,7 +7,7 @@ empty string means "not set".
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal, TypedDict
+from typing import Any, Literal, NotRequired, TypedDict
 
 ThreadKind = Literal["issue", "pull", "run", "release", "other"]
 Relation = Literal[
@@ -37,10 +37,19 @@ def shift(text: str, **delta: float) -> str:
     return iso(parse_time(text) + timedelta(**delta))
 
 
+class Reference(TypedDict):
+    """An issue, pull request or commit that GitHub found in a text."""
+
+    text: str  # as GitHub shows it: #12, acme/atlas#12, or 7 characters of a hash
+    url: str
+
+
 class CodeComment(TypedDict):
     path: str
     line: int | None
     text: str
+    # Not in what was saved before the app had these, here and below.
+    references: NotRequired[list[Reference]]
     url: str
     diff: str
 
@@ -52,6 +61,7 @@ class Event(TypedDict):
     actor: str
     at: str
     text: str
+    references: NotRequired[list[Reference]]
     url: str
     bot: bool
     mentions_me: bool
@@ -109,6 +119,7 @@ class Thread(TypedDict):
     state: str
     author: str
     description: str
+    references: NotRequired[list[Reference]]  # in the description
     created_at: str
     updated_at: str
     my_last_action_at: str
@@ -163,6 +174,7 @@ def make_event(kind: str, actor: str, at: str, text: str = "", url: str = "") ->
         "actor": actor,
         "at": at,
         "text": text,
+        "references": [],
         "url": url,
         "bot": False,
         "mentions_me": False,

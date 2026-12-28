@@ -11,6 +11,7 @@ GitHub's API
      │
  feed.py     turns a notification into a thread: who did what, with the comments
      │       timeline.py reads the history of an issue or pull request for it
+     │       references.py finds the issues and commits that a text refers to
      │
  engine.py   syncs, sends changes and fetches details
      │       sync.py decides what changed on which side
@@ -43,6 +44,14 @@ GitHub's notifications list says little: a title, a reason and a time. For each 
 A thread shows the activity of the last 14 days, at most 60 events, and the last comment before that. Older comments and reviews are behind a line that says how many there are, at their place in the conversation. Without any, there is no such line.
 
 Opening it takes no request to GitHub. The timeline has to be read from its start anyway, since GitHub lists it oldest first, so the app has already seen these comments. It saves them apart from the thread (`earlier` in the SQLite file), and the page asks for them with `GET /api/earlier`. The count and the comments come from the same read, so they agree. Threads saved by a version of the app that didn't do this get their line the next time their details are fetched, for example when you open them.
+
+### Links to issues and commits
+
+`#12` or `1a2b3c4` in a comment becomes a link, as on GitHub. The text alone doesn't say whether it should: "we're #1" has no issue in it, and `1234567` may be a number or a commit. Only GitHub knows what exists and what you may see.
+
+Finding out takes no extra request. The app asks for texts with GitHub's own HTML beside them (the `full` media type). `references.py` takes from that HTML the links that GitHub made by itself, and drops the rest. The page still renders the Markdown and cleans it, then links the words and shortens the addresses that are among these references. So GitHub's HTML never reaches the page, and nothing is linked that GitHub doesn't link.
+
+Threads saved by a version of the app that didn't do this get their links the next time their details are fetched, for example when you open them.
 
 ## Syncing both ways
 

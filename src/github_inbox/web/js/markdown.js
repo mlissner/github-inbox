@@ -2,10 +2,13 @@
  * Renders comments. Anyone on GitHub can write one, so this is the one place where
  * someone else's HTML is parsed, and what comes out is only what is listed here.
  * The server's Content-Security-Policy is a second barrier, not a reason to relax this.
+ *
+ * @import {Reference} from './types.js'
  */
 import { marked } from '../vendor/marked.js';
 import DOMPurify from '../vendor/purify.js';
 import { h, link, webAddress } from './dom.js';
+import { REFERENCE, referenceAt, referenceTo } from './references.js';
 
 const TAGS =
   'a b blockquote br code dd del details div dl dt em h1 h2 h3 h4 h5 h6 hr i img input ' +
@@ -25,8 +28,9 @@ const ALLOWED = {
  * @param {string} source
  * @param {string} me Your login, to highlight where you are mentioned.
  * @param {string} owner Of the repository. Only its teams can be mentioned there.
+ * @param {Reference[]} [references] What GitHub found in this text.
  */
-export function markdown(source, me, owner) {
+export function markdown(source, me, owner, references = []) {
   const box = h('div', { class: 'md' });
   try {
     const html = marked.parse(source, { async: false, gfm: true, breaks: true });
@@ -34,8 +38,14 @@ export function markdown(source, me, owner) {
     if (!content) throw new Error('nothing came out of the sanitizer');
     replaceImages(content);
     disableInputs(content);
-    fixLinks(content);
-    showMentions(content, me, owner);
+    fixLinks(content, references);
+    replaceWords(content, REFERENCE, ([words]) => {
+      const found = referenceAt(words, references);
+      return found && link(found.url, { class: kindOf(found) }, found.text);
+    });
+    replaceWords(content, MENTION, ([words, name, team]) =>
+      mention(words, name, team, me, owner),
+    );
     box.append(content);
   } catch (error) {
     console.error('Showing a comment as plain text', error);
@@ -71,25 +81,37 @@ function disableInputs(content) {
   }
 }
 
-/** @param {DocumentFragment} content */
-function fixLinks(content) {
+/**
+ * Makes links safe, and shortens the addresses that GitHub shortens.
+ *
+ * @param {DocumentFragment} content @param {Reference[]} references
+ */
+function fixLinks(content, references) {
   for (const anchor of content.querySelectorAll('a')) {
     const href = anchor.getAttribute('href') ?? '';
     const url = webAddress(href.startsWith('/') ? `https://github.com${href}` : href);
-    if (url)
+    const bare = anchor.textContent === href;
+    const found = bare ? referenceTo(href, references) : undefined;
+    if (found) anchor.replaceWith(link(url, { class: kindOf(found) }, found.text));
+    else if (url)
       anchor.replaceWith(link(url, { title: anchor.title }, ...anchor.childNodes));
     else anchor.replaceWith(...anchor.childNodes);
   }
 }
 
+/** The class for a link to it. @param {Reference} reference */
+const kindOf = ({ url }) => (/\/(commits?|compare)\//.test(url) ? 'commit' : 'issue');
+
 const MENTION = /(?<![\w/.@-])@([a-z\d][\w-]*)(?:\/([\w-]+))?(?![\w/-])/gi;
 
 /**
- * Marks where you are mentioned, and links other people and teams as GitHub does.
+ * Puts elements in the place of words, but not in code or links.
  *
- * @param {DocumentFragment} content @param {string} me @param {string} owner
+ * @param {DocumentFragment} content
+ * @param {RegExp} pattern
+ * @param {(found: RegExpExecArray) => Node | undefined} replace Undefined leaves the words.
  */
-function showMentions(content, me, owner) {
+function replaceWords(content, pattern, replace) {
   const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
   /** @type {Text[]} */
   const texts = [];
@@ -97,12 +119,12 @@ function showMentions(content, me, owner) {
     if (walker.currentNode instanceof Text) texts.push(walker.currentNode);
   }
   for (const text of texts) {
-    if (text.parentElement?.closest('a, code')) continue;
+    if (text.parentElement?.closest('a, code, pre, tt')) continue;
     /** @type {(string | Node)[]} */
     const parts = [];
     let from = 0;
-    for (const found of text.data.matchAll(MENTION)) {
-      const shown = mention(found[0], found[1], found[2], me, owner);
+    for (const found of text.data.matchAll(pattern)) {
+      const shown = replace(found);
       if (!shown) continue;
       parts.push(text.data.slice(from, found.index), shown);
       from = found.index + found[0].length;
@@ -112,6 +134,8 @@ function showMentions(content, me, owner) {
 }
 
 /**
+ * Marks where you are mentioned, and links other people and teams as GitHub does.
+ *
  * @param {string} words @param {string} name @param {string | undefined} team
  * @param {string} me @param {string} owner
  */

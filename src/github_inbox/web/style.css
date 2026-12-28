@@ -907,6 +907,11 @@ aside {
 .md .mention {
   font-weight: 600;
 }
+.md .commit {
+  font:
+    0.9em ui-monospace,
+    monospace;
+}
 .md mark {
   background: var(--accent);
   color: var(--on);
