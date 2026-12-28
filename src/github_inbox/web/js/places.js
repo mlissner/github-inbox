@@ -9,6 +9,7 @@
 export const PLACE = /** @type {const} */ ([
   'view',
   'tab',
+  'kind',
   'repo',
   'query',
   'ruleRepo',

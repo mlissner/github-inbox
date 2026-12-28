@@ -143,6 +143,7 @@
  *
  * @typedef {'inbox' | 'snoozed' | 'done' | 'unsub' | 'filtered'} Box
  * @typedef {'needs' | 'yours' | 'watching'} Tab
+ * @typedef {'' | 'pull' | 'issue' | 'other'} Kind What the filter shows; '' is everything.
  *
  * @typedef {object} Thread An item with everything the page decided about it.
  * @property {Item} item

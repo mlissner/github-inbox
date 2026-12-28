@@ -3,12 +3,21 @@
  *
  * @import {Item, Tab, Thread} from './types.js'
  */
-import { openThread, show, showRules } from './actions.js';
+import { filter, openThread, show, showRules } from './actions.js';
 import { actionButtons } from './buttons.js';
 import { $, h, present } from './dom.js';
 import { icon } from './icons.js';
+import { KINDS, kindOf, NOUNS } from './kinds.js';
 import { face } from './people.js';
-import { listed, matching, PAGE_SIZE, redraw, state } from './state.js';
+import {
+  allThreads,
+  hiddenByFilter,
+  listed,
+  matching,
+  PAGE_SIZE,
+  redraw,
+  state,
+} from './state.js';
 import { timeAgo } from './status.js';
 import { day, when } from './time.js';
 import { alsoHappened, count, kindWord, shortRepo } from './words.js';
@@ -42,12 +51,14 @@ export function drawList() {
   $('top').replaceChildren(
     ...present([state.view === 'inbox' && tabs(), bar(threads)]),
   );
-  if (!threads.length) return $('list').replaceChildren(emptyMessage());
+  if (!threads.length)
+    return $('list').replaceChildren(...present([emptyMessage(), hiddenNote()]));
   const left = threads.length - state.limit;
   $('list').replaceChildren(
     ...present([
       h('ul', { class: 'rows' }, threads.slice(0, state.limit).map(row)),
       left > 0 && moreButton(left),
+      hiddenNote(),
     ]),
   );
 }
@@ -83,15 +94,15 @@ function bar(threads) {
   const selected = [...state.checked];
   return h(
     'div',
-    { class: 'bar' },
+    { class: state.view === 'inbox' && !selected.length ? 'bar oneline' : 'bar' },
     threads.length > 0 && selectAll(threads, selected.length),
     selected.length
       ? [
           h('strong', {}, `${selected.length} selected`),
           ...actionButtons(selected, 'list'),
         ]
-      : h('span', {}, aboutList(threads.length)),
-    state.repo && !selected.length && ruleButton(),
+      : h('span', { class: 'about' }, aboutList(threads.length)),
+    !selected.length && [state.repo && ruleButton(), kindFilter()],
   );
 }
 
@@ -116,17 +127,47 @@ function selectAll(threads, selected) {
 /** @param {number} length */
 function aboutList(length) {
   if (state.view !== 'inbox') return ABOUT[state.view];
-  const threads = count(length, 'thread');
+  const threads = count(length, ...NOUNS[state.kind]);
   return state.repo ? `${shortRepo(state.repo)}, ${threads}` : threads;
+}
+
+/** Pull requests, issues or everything. "Other" is there only when it has something. */
+function kindFilter() {
+  const threads = allThreads();
+  if (!threads.length) return null;
+  const others = threads.some(({ item }) => kindOf(item) === 'other');
+  return h(
+    'div',
+    { class: 'seg kinds', role: 'group', 'aria-label': 'Types to show' },
+    KINDS.filter(([kind]) => kind !== 'other' || others || state.kind === kind).map(
+      ([kind, label, about]) =>
+        h(
+          'button',
+          {
+            'aria-pressed': String(state.kind === kind),
+            title: about,
+            data: { focus: `kind:${kind}` },
+            onclick: () => filter(kind),
+          },
+          label,
+        ),
+    ),
+  );
 }
 
 function ruleButton() {
   const { repo } = state;
   return h(
     'button',
-    { class: 'btn', data: { focus: 'list:rules' }, onclick: () => showRules(repo) },
+    {
+      class: 'btn',
+      title: 'Rules for this repository', // the words are cut short in a narrow list
+      'aria-label': 'Rules for this repository',
+      data: { focus: 'list:rules' },
+      onclick: () => showRules(repo),
+    },
     icon('sliders'),
-    'Rules for this repository',
+    h('span', { class: 'words' }, 'Rules', h('span', {}, ' for this repository')),
   );
 }
 
@@ -265,6 +306,22 @@ function moreButton(left) {
   );
 }
 
+/** Below the list, so that nothing seems to be missing. */
+function hiddenNote() {
+  const hidden = hiddenByFilter();
+  if (!hidden) return null;
+  return h(
+    'p',
+    { class: 'hiding' },
+    `The filter hides ${count(hidden, 'more thread')}. `,
+    h(
+      'button',
+      { class: 'x', data: { focus: 'list:unfilter' }, onclick: () => filter('') },
+      'Show all types',
+    ),
+  );
+}
+
 function emptyMessage() {
   const [title, text] = emptyWords();
   return h('p', { class: 'empty' }, h('b', {}, title), text);
@@ -276,6 +333,10 @@ function emptyWords() {
       ? 'Fetching them from GitHub.'
       : 'New ones show up here by themselves.';
     return ['No notifications yet', text];
+  }
+  if (hiddenByFilter()) {
+    const [, many] = NOUNS[state.kind];
+    return [state.query ? `No matching ${many}` : `No ${many} here`, ''];
   }
   if (state.query) return ['No matches', 'Try fewer words, or look in another folder.'];
   if (state.view === 'snoozed') {

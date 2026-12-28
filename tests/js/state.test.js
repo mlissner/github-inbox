@@ -4,6 +4,7 @@ import { beforeEach, test } from 'node:test';
 import { UNMARKED } from '../../src/github_inbox/web/js/marks.js';
 import {
   allThreads,
+  hiddenByFilter,
   listed,
   matching,
   state,
@@ -48,6 +49,7 @@ beforeEach(() => {
     ready: false,
     view: 'inbox',
     tab: 'needs',
+    kind: '',
     repo: '',
     query: '',
   });
@@ -123,6 +125,33 @@ test('search finds words anywhere in a thread, in any order', () => {
   assert.deepEqual(found('acme/compass#7'), [7]);
   assert.deepEqual(found('cleo-park'), [3, 4]);
   assert.deepEqual(found('zoom degrees'), []);
+});
+
+test('the filter shows one kind, and every thread has a kind', () => {
+  const kinds = /** @type {const} */ (['issue', 'pull', 'run', 'release', 'other']);
+  const threads = kinds.map((kind, i) => ({
+    ...ITEMS[1],
+    id: `acme/atlas#${i}`,
+    kind,
+  }));
+  takeIn(update({ full: true, threads }), SENT);
+  state.tab = 'all';
+  /** @param {import('../../src/github_inbox/web/js/types.js').Kind} kind */
+  const found = (kind) => {
+    state.kind = kind;
+    return [listed().length, hiddenByFilter()];
+  };
+  assert.deepEqual(found(''), [5, 0]);
+  assert.deepEqual(found('pull'), [1, 4]);
+  assert.deepEqual(found('issue'), [1, 4]);
+  assert.deepEqual(found('other'), [3, 2]);
+});
+
+test('the page starts at a section with something that the filter shows', () => {
+  state.kind = 'pull';
+  state.ready = false;
+  takeIn(update({ full: true, threads: [ITEMS[0], ITEMS[3]] }), SENT);
+  assert.equal(state.tab, 'yours');
 });
 
 test('a thread shows what your reply does until it comes back', () => {

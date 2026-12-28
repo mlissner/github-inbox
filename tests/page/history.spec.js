@@ -384,3 +384,34 @@ test.describe('on a small screen', () => {
     ).toBeFocused();
   });
 });
+
+test('back and forward step through the types you showed', async ({ app }) => {
+  await app.open();
+  /** @param {string} name */
+  const type = (name) =>
+    app.list
+      .getByRole('group', { name: 'Types to show' })
+      .getByRole('button', { name });
+  /** @param {string} name */
+  const isType = (name) => expect(type(name)).toHaveAttribute('aria-pressed', 'true');
+  await type('PRs').click();
+  await app.opener(TILES).click();
+  await isOpen(app, TILES);
+  await type('Issues').click();
+  await expect(app.row(LABELS)).toBeVisible();
+  await expect(app.row(TILES)).toHaveCount(0);
+
+  await app.page.goBack();
+  await isType('PRs');
+  await isOpen(app, TILES);
+  await expect(app.row(LABELS)).toHaveCount(0);
+  await app.page.goBack();
+  await app.page.goBack();
+  await isType('All types');
+  await expect(app.row(LABELS)).toBeVisible();
+  await app.page.goForward();
+  await isType('PRs');
+  // loading again keeps the type of this step, not the one chosen last
+  await app.page.reload();
+  await isType('PRs');
+});

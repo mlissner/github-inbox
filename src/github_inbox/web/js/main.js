@@ -9,6 +9,7 @@ import { $, $as, elementOf, focusOn, keepFocus } from './dom.js';
 import { keepScroll, look, record, startHistory } from './history.js';
 import { icon } from './icons.js';
 import { setUpKeyboard } from './keyboard.js';
+import { savedKind } from './kinds.js';
 import { drawList } from './list.js';
 import { drawNav } from './nav.js';
 import { setUpPopover } from './popover.js';
@@ -89,6 +90,7 @@ addEventListener('hashchange', () => {
   if (hasTicket()) location.reload();
 });
 
+state.kind = savedKind();
 setUpColumns();
 setUpKeyboard();
 setUpPopover();

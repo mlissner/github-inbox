@@ -2,9 +2,10 @@
  * Everything the page knows. The rest of the page reads it, changes it through the
  * functions here or in actions.js, then calls redraw().
  *
- * @import {Box, Item, Mark, Reply, Sent, Status, Rules, Tab, Thread, Update, Way} from './types.js'
+ * @import {Box, Item, Kind, Mark, Reply, Sent, Status, Rules, Tab, Thread, Update, Way} from './types.js'
  */
 import { judge } from './judge.js';
+import { kindOf } from './kinds.js';
 import { later, seenUntil, UNMARKED } from './marks.js';
 import { afterReply } from './outcome.js';
 import { iso } from './time.js';
@@ -42,6 +43,8 @@ export const state = {
   view: 'inbox',
   /** @type {Tab | 'all'} */
   tab: 'needs',
+  /** @type {Kind} */
+  kind: '',
   repo: '',
   query: '',
   openId: '',
@@ -104,10 +107,11 @@ function withReply(item, mark, me, now) {
   return sent.shown ? afterReply(item, mark, reply, me, sent.at) : { item, mark };
 }
 
-/** The threads the repository and the search leave. */
-export function matching() {
+/** The threads the filter, the repository and the search leave. */
+export function matching(kind = state.kind) {
   const words = state.query.toLowerCase().split(/\s+/).filter(Boolean);
   return threads.filter(({ item }) => {
+    if (kind && kindOf(item) !== kind) return false;
     if (state.repo && item.repo !== state.repo) return false;
     if (!words.length) return true;
     const text = searchable(item);
@@ -128,12 +132,15 @@ function searchable(item) {
 }
 
 /** The threads in the list on the screen, in order. */
-export const listed = () =>
-  matching().filter(
+export const listed = (kind = state.kind) =>
+  matching(kind).filter(
     ({ box, tab }) =>
       box === state.view &&
       (box !== 'inbox' || state.tab === 'all' || tab === state.tab),
   );
+
+/** How many more threads the list would have without the filter. */
+export const hiddenByFilter = () => listed('').length - listed().length;
 
 /**
  * Takes in the server's answer. A thread, rule or reply with a change still on its way to
@@ -191,11 +198,11 @@ function takeReplies(replies, keep) {
   return JSON.stringify([...state.replies]) !== old;
 }
 
-/** Where to start: the first section with something in it. @returns {Tab | 'all'} */
+/** Where to start: the first section with something to show. @returns {Tab | 'all'} */
 function firstTab() {
   /** @param {Tab} tab */
   const has = (tab) =>
-    threads.some((thread) => thread.box === 'inbox' && thread.tab === tab);
+    matching().some((thread) => thread.box === 'inbox' && thread.tab === tab);
   if (has('needs')) return 'needs';
   return has('yours') ? 'yours' : 'all';
 }

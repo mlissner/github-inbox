@@ -2,11 +2,12 @@
  * What you can do: move around, and change threads and rules.
  *
  * @import {Action} from './marks.js'
- * @import {Box, Mark, Rules, Tab, Way} from './types.js'
+ * @import {Box, Kind, Mark, Rules, Tab, Way} from './types.js'
  */
 import { post } from './api.js';
 import { saveAction, saveRules, saveUndo } from './connection.js';
 import { $ } from './dom.js';
+import { saveKind } from './kinds.js';
 import { markAfter, UNMARKED } from './marks.js';
 import { listed, PAGE_SIZE, redraw, rejudge, state, threadOf } from './state.js';
 import { iso, when } from './time.js';
@@ -15,12 +16,18 @@ import { count } from './words.js';
 
 /* ---------- moving around ---------- */
 
-/** @param {{view?: Box | 'rules', repo?: string, tab?: Tab | 'all'}} to */
-export function show({ view = 'inbox', repo = '', tab = state.tab }) {
+/** @param {{view?: Box | 'rules', repo?: string, tab?: Tab | 'all', kind?: Kind}} to */
+export function show({
+  view = 'inbox',
+  repo = '',
+  tab = state.tab,
+  kind = state.kind,
+}) {
   Object.assign(state, {
     view,
     repo,
     tab,
+    kind,
     openId: '',
     menuOpen: false,
     limit: PAGE_SIZE,
@@ -28,6 +35,12 @@ export function show({ view = 'inbox', repo = '', tab = state.tab }) {
   state.checked.clear();
   redraw();
   $('main').scrollTop = 0;
+}
+
+/** Shows one kind of thread, or all with '', in the list you are in. @param {Kind} kind */
+export function filter(kind) {
+  saveKind(kind);
+  show({ view: state.view, repo: state.repo, kind });
 }
 
 /** @param {string} repo */

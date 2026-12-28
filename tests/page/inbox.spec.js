@@ -472,8 +472,11 @@ test.describe('columns', () => {
     await app.list.locator('.body').first().click();
     for (const width of [1360, 1100, 830]) {
       await app.page.setViewportSize({ width, height: 820 });
-      expect(await height(), `at ${width}px`).toBeCloseTo(oneLine, 0);
-      expect(await sections.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      // a redraw replaces the sections, and one that was just replaced has no size
+      await expect.poll(height, `at ${width}px`).toBeCloseTo(oneLine, 0);
+      await expect
+        .poll(() => sections.evaluate((el) => el.scrollWidth - el.clientWidth))
+        .toBe(0);
       for (const section of await sections.getByRole('button').all())
         await expect(section).toBeInViewport({ ratio: 1 });
     }
@@ -482,7 +485,10 @@ test.describe('columns', () => {
   test('no row hides under the bar above the list', async ({ app }) => {
     await app.page.setViewportSize({ width: 900, height: 420 });
     await app.open();
-    await app.page.getByRole('button', { name: 'All' }).click();
+    await app.list
+      .getByRole('group', { name: 'Inbox sections' })
+      .getByRole('button', { name: 'All' })
+      .click();
     await app.opener(LABELS).click();
     for (let i = 0; i < 6; i++) await app.page.keyboard.press('j');
     for (let i = 0; i < 6; i++) await app.page.keyboard.press('k');
