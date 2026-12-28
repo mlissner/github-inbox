@@ -412,6 +412,16 @@ class ServerTest(unittest.TestCase):
                 )
                 self.assertEqual(answer.count("HTTP/1.1 "), 1)
 
+    def test_a_refusal_arrives_although_the_body_comes_late(self) -> None:
+        with socket.create_connection(("127.0.0.1", self.port), timeout=10) as c:
+            head = f"POST /api/sync HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n"
+            head += f"Origin: {self.origin}\r\nContent-Length: 2\r\n\r\n"
+            c.sendall(head.encode())
+            time.sleep(0.2)  # by now it is refused
+            c.sendall(b"{}")
+            time.sleep(0.2)
+            self.assertIn(b" 403 ", c.recv(100))
+
     def test_odd_versions_get_everything(self) -> None:
         for since in ("", "-1", "x", "²", "9" * 5000):
             with self.subTest(since=since[:9]):
