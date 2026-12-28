@@ -1,8 +1,14 @@
 """What several test files share."""
 
+import json
+import os
+import signal
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
+import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
@@ -10,12 +16,20 @@ from typing import Any, cast, override
 
 from fake_github import FakeGitHub, sample
 
+import github_inbox
 from github_inbox import engine as engine_module
 from github_inbox import github, sync
 from github_inbox.engine import Engine
 from github_inbox.inbox import Entry
 from github_inbox.model import Event, Move, Notification, State, Thread, make_event
 from github_inbox.store import Store
+
+WINDOWS = sys.platform == "win32"
+if sys.platform == "win32":
+    NEW_GROUP = subprocess.CREATE_NEW_PROCESS_GROUP  # so that only the app is stopped
+    INTERRUPT = signal.CTRL_BREAK_EVENT
+else:
+    NEW_GROUP, INTERRUPT = 0, signal.SIGINT
 
 NOON = "2026-03-02T12:00:00Z"
 ONE, TWO, SEVEN = "acme/atlas#1", "acme/atlas#2", "acme/compass#7"
@@ -108,3 +122,75 @@ class EngineTest(unittest.TestCase):
         while not check():
             self.assertLess(time.time(), end, "this never happened")
             time.sleep(0.02)
+
+
+class ProgramTest(unittest.TestCase):
+    """Runs the whole program, as its own process."""
+
+    python = sys.executable
+
+    @override
+    def setUp(self) -> None:
+        gh = FakeGitHub()
+        self.addCleanup(gh.server.server_close)
+        self.addCleanup(gh.server.shutdown)
+        sample(gh)
+        self.gh = gh
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.env = {
+            **os.environ,
+            "GITHUB_INBOX_API": gh.url,
+            "GITHUB_INBOX_DATA": folder.name,
+            "GITHUB_INBOX_TOKEN": "token",
+            "PYTHONPATH": str(Path(github_inbox.__file__).parent.parent),
+        }
+
+    def start(self) -> tuple[subprocess.Popen[str], str]:
+        """Start the app on a free port. The process and the printed link."""
+        app = subprocess.Popen(
+            [self.python, "-m", "github_inbox", "--port=0", "--no-browser"],
+            env=self.env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            creationflags=NEW_GROUP,
+        )
+        assert app.stdout
+        self.addCleanup(app.stdout.close)
+        self.addCleanup(app.wait)
+        self.addCleanup(app.kill)
+        for line in app.stdout:
+            if "#ticket=" in line:
+                return app, line.strip()
+        self.fail("the app ended without printing a link")
+
+    def sign_in(self, link: str) -> tuple[str, str]:
+        """What the page does with a link: the server's address and the key."""
+        origin, ticket = link.split("/#ticket=")
+        return origin, self.post(origin, "session", {"ticket": ticket})["key"]
+
+    def post(self, origin: str, path: str, body: object, key: str = "") -> Any:
+        request = urllib.request.Request(
+            f"{origin}/api/{path}",
+            json.dumps(body).encode(),
+            {"Origin": origin, "Authorization": f"Bearer {key}"},
+        )
+        with urllib.request.urlopen(request, timeout=10) as r:
+            return json.load(r)
+
+    def state(self, origin: str, key: str) -> Any:
+        request = urllib.request.Request(
+            f"{origin}/api/state", headers={"Authorization": f"Bearer {key}"}
+        )
+        with urllib.request.urlopen(request, timeout=10) as r:
+            return json.load(r)
+
+    def stop(self, app: subprocess.Popen[str], errors: bool = False) -> str:
+        """Ask the app to stop, as Ctrl+C would. Its last words."""
+        app.send_signal(INTERRUPT)
+        words = app.communicate(timeout=20)[0]
+        self.assertEqual(app.returncode, 0, words)
+        self.assertEqual("Traceback" in words, errors, words)
+        return words

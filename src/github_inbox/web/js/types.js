@@ -85,6 +85,7 @@
  * @property {boolean} syncing
  * @property {number} loading How many threads are waiting for details.
  * @property {string} warning
+ * @property {string} notice About the app itself.
  * @property {string[]} repos
  *
  * @typedef {{sidebar?: number, details?: number}} Layout Widths of the columns.
@@ -100,6 +101,7 @@
  * @property {Layout} layout
  * @property {Record<string, string>} avatars
  * @property {Status} status
+ * @property {string} build The version of the page that the server has now.
  *
  * @typedef {{undo: number, states: Record<string, Mark>}} Acted The answer to an action.
  * @typedef {{version: number, reply: Reply | null}} Replied The answer to a change to a reply.

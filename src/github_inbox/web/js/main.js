@@ -11,6 +11,7 @@ import { setUpKeyboard } from './keyboard.js';
 import { drawList } from './list.js';
 import { drawNav } from './nav.js';
 import { setUpPopover } from './popover.js';
+import { followBuild, returnToPlace } from './renew.js';
 import { drawRules } from './rules-page.js';
 import { drawWith, redraw, rejudge, state } from './state.js';
 import { drawStatus, refreshTimes } from './status.js';
@@ -80,4 +81,7 @@ setInterval(() => {
   else refreshTimes();
 }, 30e3);
 
-listen(useWidths);
+listen((layout) => {
+  useWidths(layout);
+  returnToPlace();
+}, followBuild);

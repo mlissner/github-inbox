@@ -11,7 +11,7 @@ export function drawStatus() {
   if (ready) $('fresh').textContent = freshness();
   const sync = $as('syncnow', HTMLButtonElement);
   sync.disabled = !ready || Boolean(status.syncing);
-  const notice = trouble || status.warning || '';
+  const notice = trouble || status.warning || status.notice;
   // only when it changes, as a screen reader reads it out each time
   if ($('notice').textContent !== notice) $('notice').textContent = notice;
 }

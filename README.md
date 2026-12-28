@@ -19,12 +19,27 @@ To update, run the install command again with `--reinstall --refresh` added. To 
 
 Install from the zip file as shown. `uv tool install git+https://…` fails with "mismatched algorithms", because uv can't yet fetch repositories that use Git's SHA-256 format.
 
+### Run it from a git clone
+
+To follow the newest code, run the app from a clone:
+
+```
+git clone https://github.com/mlissner/github-inbox
+cd github-inbox
+uv run github-inbox
+```
+
+Leave it running. After a `git pull` in that folder, the app restarts by itself within a few seconds, installs new packages if it needs any, and brings open pages up to date. You stay signed in, and the page comes back to the thread you had open. It first waits until you have stopped typing and Undo has passed, and sends changes that are still waiting. If the new version can't start, the one you had keeps running, and the page and the terminal say so.
+
+This also works after `uv tool install --editable .` in the clone. It doesn't after `uv tool install .` or an install from the zip file, because those make a copy that `git pull` doesn't change.
+
 ### Options
 
 | Option         | What it does                                                                       |
 | -------------- | ---------------------------------------------------------------------------------- |
 | `--port 9000`  | Uses another port. The default is 8417, and 0 picks a free one                     |
 | `--no-browser` | Prints a link and doesn't open the browser. The link works once, within 10 minutes |
+| `--no-reload`  | Doesn't restart after a `git pull`                                                 |
 | `--version`    | Shows the version                                                                  |
 
 ### Using a token instead of `gh`
@@ -102,10 +117,11 @@ Set `GITHUB_INBOX_DATA` to use another folder. On Windows, choose one that other
 ## If something goes wrong
 
 - **"GitHub no longer accepts this login"**: run `gh auth login` in another terminal, then press Sync Now. The app doesn't need a restart.
-- **The page says it isn't signed in**: run `github-inbox` again, which opens a page that is. You need to do this for each browser, and in any page left open when the app restarts.
+- **The page says it isn't signed in**: run `github-inbox` again, which opens a page that is. You need to do this for each browser, and in any page left open when you stop the app and start it again.
 - **"You may not have permission for this"**: your GitHub account can't do that in this repository. Closing someone else's issue, for example, needs at least the triage role there. The text after it is GitHub's own explanation.
 - **"GitHub didn't confirm your comment"**: the connection dropped before GitHub answered, so the comment may be there. Look at the thread. If you send the comment again, the app first checks whether it arrived.
 - **"Port 8417 can't be used"**: another program has it. Choose another with `--port`.
+- **The app didn't restart after a `git pull`**: it only does when the pull changed the app itself, and when it runs from that clone. If the terminal says that the update needs a full restart, press Ctrl+C and start it again.
 - **A row shows only a title and a reason**: GitHub gives no more than that for some kinds of notification, such as discussions, and for threads your login can't read. Open it on GitHub for the rest.
 
 For anything else, [open an issue](https://github.com/mlissner/github-inbox/issues). Please leave out text from private repositories.

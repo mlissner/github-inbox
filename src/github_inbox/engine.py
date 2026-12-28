@@ -108,6 +108,11 @@ class Engine:
             if entry and time.time() - entry.fetched > STALE_SECONDS:
                 self._enqueue(thread_id, first=True)
 
+    def waiting(self) -> bool:
+        """Whether a change is still to be sent, so that Undo could stop it."""
+        with self.inbox.changed:
+            return bool(self._send_at) or self.replies.waiting()
+
     # ---- running ----
 
     def run(self) -> None:

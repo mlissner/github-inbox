@@ -86,6 +86,7 @@ class Inbox:
         self.login: str = config.get("login") or ""
         self.synced_at: str = config.get("synced_at") or ""
         self.warning = ""
+        self.notice = ""  # about the app itself, not about GitHub
         self.syncing = False
         self.loading = 0
         self.closed = False
@@ -130,6 +131,7 @@ class Inbox:
                     "syncing": self.syncing,
                     "loading": self.loading,
                     "warning": self.warning,
+                    "notice": self.notice,
                     "repos": sorted(repos | set(self.rules["repos"]), key=str.lower),
                 },
             }

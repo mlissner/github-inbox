@@ -23,7 +23,7 @@ from github_inbox.engine import Engine
 from github_inbox.github import GitHub
 from github_inbox.inbox import Entry
 from github_inbox.model import Notification, SavedState, Thread, utc_now
-from github_inbox.server import make_server
+from github_inbox.server import make_server, mark_build, web_files
 from github_inbox.store import Store
 
 type Line = dict[str, Any]
@@ -76,8 +76,10 @@ def arrive(engine: Engine, fake: FakeGitHub, news: Line) -> None:
         inbox.save(thread["id"])
     if removed := cast(list[str], news.get("removed", [])):
         inbox.remove(*removed)
-    if "warning" in news:
-        inbox.set_status(warning=news["warning"])
+    inbox.set_status(
+        warning=news.get("warning", inbox.warning),
+        notice=news.get("notice", inbox.notice),
+    )
 
 
 def main() -> None:
@@ -96,7 +98,15 @@ def main() -> None:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         answer({"address": f"{server.origin}/#ticket={make_ticket(access.secret)}"})
         for line in sys.stdin:
-            arrive(engine, fake, json.loads(line))
+            news: Line = json.loads(line)
+            if "build" in news:  # as after a git pull
+                pages = web_files()
+                newer = b"/* newer */" + pages["/style.css"][0]
+                pages["/style.css"] = newer, "text/css"
+                server.build = mark_build(pages)
+                server.pages = pages
+                engine.inbox.touch()
+            arrive(engine, fake, news)
             sent = [[method, body] for method, _, body in fake.writes]
             answer({**engine.view(), "sync_asked": engine._sync_asked, "sent": sent})
         store.close()

@@ -10,7 +10,8 @@ being able to reach its port must not be enough.
   cookie, because browsers send a cookie to every port on a host: any other local web
   server the person visited would be given it.
 - The key and the secret that signs tickets are both new each time the app starts, so
-  old ones are worth nothing.
+  old ones are worth nothing. When the app restarts itself after a git pull, the key
+  stays, so that open pages keep working. reloader.py says why that is safe.
 """
 
 import hashlib
@@ -26,6 +27,10 @@ def _sign(secret: str, text: str) -> str:
     return hmac.new(secret.encode(), text.encode(), hashlib.sha256).hexdigest()
 
 
+def make_key() -> str:
+    return secrets.token_urlsafe(32)
+
+
 def make_ticket(secret: str) -> str:
     """A ticket for the running app that holds this secret."""
     text = f"{int(time.time()) + TICKET_LIFE}.{secrets.token_hex(16)}"
@@ -33,9 +38,10 @@ def make_ticket(secret: str) -> str:
 
 
 class Access:
-    def __init__(self) -> None:
-        self.secret = secrets.token_urlsafe(32)
-        self._key = secrets.token_urlsafe(32)
+    def __init__(self, key: str | None = None) -> None:
+        # Always new, because this copy can't know which tickets another has seen.
+        self.secret = make_key()
+        self._key = key or make_key()
         self._used: dict[str, int] = {}  # ticket: when it expires
         self._lock = threading.Lock()
 

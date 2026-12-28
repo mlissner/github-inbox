@@ -2,7 +2,6 @@
 
 import contextlib
 import io
-import json
 import os
 import re
 import signal
@@ -19,19 +18,12 @@ from pathlib import Path
 from typing import Any, override
 from unittest import mock
 
-from fake_github import FakeGitHub, sample
+from support import WINDOWS, ProgramTest
 
-import github_inbox
+from github_inbox import app as app_module
 from github_inbox import cli
 from github_inbox.access import Access
 from github_inbox.instance import Instance
-
-WINDOWS = sys.platform == "win32"
-if sys.platform == "win32":
-    NEW_GROUP = subprocess.CREATE_NEW_PROCESS_GROUP  # so that only the app is stopped
-    INTERRUPT = signal.CTRL_BREAK_EVENT
-else:
-    NEW_GROUP, INTERRUPT = 0, signal.SIGINT
 
 
 class InstanceTest(unittest.TestCase):
@@ -96,16 +88,16 @@ class ProblemTest(unittest.TestCase):
 
     def problem(self, *argv: str) -> str:
         with self.assertRaises(SystemExit) as stopped:
-            cli.main(argv)
+            cli.main([*argv, "--no-reload"])  # in this process
         message = stopped.exception.code
         assert isinstance(message, str)  # which Python prints, ending with status 1
         return message
 
     def test_gh_missing_or_signed_out(self) -> None:
-        self.set(mock.patch.object(cli, "find_token", return_value=None))
-        with mock.patch.object(cli.shutil, "which", return_value=None):
+        self.set(mock.patch.object(app_module, "find_token", return_value=None))
+        with mock.patch.object(app_module.shutil, "which", return_value=None):
             self.assertIn("isn't installed", self.problem())
-        with mock.patch.object(cli.shutil, "which", return_value="/bin/gh"):
+        with mock.patch.object(app_module.shutil, "which", return_value="/bin/gh"):
             message = self.problem()
         self.assertIn("isn't signed in", message)
         self.assertIn("gh auth login", message)
@@ -141,10 +133,10 @@ class ShowTest(unittest.TestCase):
     def show(self, **opening: Any) -> tuple[str, str]:
         shown = io.StringIO()
         with (
-            mock.patch.object(cli.webbrowser, "open", **opening) as opened,
+            mock.patch.object(app_module.webbrowser, "open", **opening) as opened,
             contextlib.redirect_stdout(shown),
         ):
-            cli.show(1234, Access().secret, browser=True)
+            app_module.show(1234, Access().secret, browser=True)
         return opened.call_args[0][0], shown.getvalue()
 
     def test_the_link_stays_out_of_the_terminal_when_a_browser_opens(self) -> None:
@@ -155,7 +147,7 @@ class ShowTest(unittest.TestCase):
     def test_without_a_browser_the_link_is_printed(self) -> None:
         for opening in (
             {"return_value": False},
-            {"side_effect": cli.webbrowser.Error()},
+            {"side_effect": app_module.webbrowser.Error()},
         ):
             with self.subTest(opening=opening):
                 link, shown = self.show(**opening)
@@ -167,7 +159,7 @@ class StopSignalsTest(unittest.TestCase):
         for name in ("SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"):
             if number := getattr(signal, name, None):
                 self.addCleanup(signal.signal, number, signal.getsignal(number))
-        asked, let_go = cli.stop_signals()
+        asked, let_go = app_module.stop_signals()
         # A plain list, not an Event: the handler may interrupt any code, so it must
         # not wait for a lock that the interrupted code holds.
         self.assertIs(type(asked), list)
@@ -177,74 +169,8 @@ class StopSignalsTest(unittest.TestCase):
         self.assertEqual(signal.getsignal(signal.SIGINT), signal.SIG_DFL)
 
 
-class RunTest(unittest.TestCase):
+class RunTest(ProgramTest):
     """The whole program, as its own process."""
-
-    @override
-    def setUp(self) -> None:
-        gh = FakeGitHub()
-        self.addCleanup(gh.server.server_close)
-        self.addCleanup(gh.server.shutdown)
-        sample(gh)
-        self.gh = gh
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.folder = Path(folder.name)
-        self.env = {
-            **os.environ,
-            "GITHUB_INBOX_API": gh.url,
-            "GITHUB_INBOX_DATA": folder.name,
-            "GITHUB_INBOX_TOKEN": "token",
-            "PYTHONPATH": str(Path(github_inbox.__file__).parent.parent),
-        }
-
-    def start(self) -> tuple[subprocess.Popen[str], str]:
-        """Start the app on a free port. The process and the printed link."""
-        app = subprocess.Popen(
-            [sys.executable, "-m", "github_inbox", "--port=0", "--no-browser"],
-            env=self.env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            creationflags=NEW_GROUP,
-        )
-        assert app.stdout
-        self.addCleanup(app.stdout.close)
-        self.addCleanup(app.wait)
-        self.addCleanup(app.kill)
-        for line in app.stdout:
-            if "#ticket=" in line:
-                return app, line.strip()
-        self.fail("the app ended without printing a link")
-
-    def sign_in(self, link: str) -> tuple[str, str]:
-        """What the page does with a link: the server's address and the key."""
-        origin, ticket = link.split("/#ticket=")
-        return origin, self.post(origin, "session", {"ticket": ticket})["key"]
-
-    def post(self, origin: str, path: str, body: object, key: str = "") -> Any:
-        request = urllib.request.Request(
-            f"{origin}/api/{path}",
-            json.dumps(body).encode(),
-            {"Origin": origin, "Authorization": f"Bearer {key}"},
-        )
-        with urllib.request.urlopen(request, timeout=10) as r:
-            return json.load(r)
-
-    def state(self, origin: str, key: str) -> Any:
-        request = urllib.request.Request(
-            f"{origin}/api/state", headers={"Authorization": f"Bearer {key}"}
-        )
-        with urllib.request.urlopen(request, timeout=10) as r:
-            return json.load(r)
-
-    def stop(self, app: subprocess.Popen[str]) -> str:
-        """Ask the app to stop, as Ctrl+C would. Its last words."""
-        app.send_signal(INTERRUPT)
-        words = app.communicate(timeout=20)[0]
-        self.assertEqual(app.returncode, 0, words)
-        self.assertNotIn("Traceback", words)
-        return words
 
     def test_start_use_and_stop(self) -> None:
         app, link = self.start()

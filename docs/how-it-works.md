@@ -25,7 +25,7 @@ GitHub's API
  web/        the page: decides which items to show, where, and why
 ```
 
-`cli.py` starts all of this, and `instance.py` makes sure that only one copy runs for each data folder. `model.py` describes the data they pass around, and what the page receives. Everything is in [`src/github_inbox`](../src/github_inbox).
+`cli.py` and `app.py` start all of this, and `instance.py` makes sure that only one copy runs for each data folder. `model.py` describes the data they pass around, and what the page receives. Everything is in [`src/github_inbox`](../src/github_inbox).
 
 The Python side reports what happened in each thread. The page decides what that means to you: which rule lets an event in, which section a thread belongs to, and how its row reads. A rule therefore takes effect at once, without asking GitHub again.
 
@@ -108,7 +108,7 @@ The app holds text from private repositories and a login that can change them. I
 - All data and every change need a key, which the page gets by signing in. The page's own files don't, because they are public code.
 - The GitHub token stays in the Python program. The page never receives it. It is sent only over HTTPS, and never follows a redirect to another site.
 
-Signing in works like this. The launcher opens an address that ends in a ticket, and the page trades that ticket for the key, which it sends with every request. A ticket works once and for 10 minutes, because other users of the computer may see the address in the list of running programs. The key isn't a cookie, because browsers send a cookie to every local web server, whatever its port. The key and the secret behind the tickets are new each time the app starts.
+Signing in works like this. The launcher opens an address that ends in a ticket, and the page trades that ticket for the key, which it sends with every request. A ticket works once and for 10 minutes, because other users of the computer may see the address in the list of running programs. The key isn't a cookie, because browsers send a cookie to every local web server, whatever its port. The key and the secret behind the tickets are new each time you start the app. Only the key outlives [a restart after a pull](#restarting-after-a-pull).
 
 This has limits:
 
@@ -117,6 +117,29 @@ This has limits:
 - On Windows, the files are private because of the folder they are in. A folder set with `GITHUB_INBOX_DATA` gets no protection from the app.
 
 Comments are written by other people, so the page treats them as untrusted. DOMPurify cleans them, and a content security policy blocks scripts and any connection to other sites, apart from GitHub's avatar images. Images in comments are shown as links, because loading one would tell its host that you read the comment.
+
+## Restarting after a pull
+
+When the app runs from a git clone, it restarts by itself after a `git pull`. An installed copy doesn't watch anything. There are then two processes:
+
+- The **reloader** (`reloader.py`) is what you started. It notices the pull and does little else.
+- The **worker** (`worker.py`) is the app. The reloader replaces it, because Python can't swap the code of a running program.
+
+`checkout.py` looks at which commit is checked out, not at the files. Git moves to the new commit only when it has written all files, so the app never starts from half a pull, and your own edits don't restart it. A pull that changes only documents doesn't either. Then:
+
+1. The reloader installs the packages in `uv.lock`, and starts the new version once just to see that it loads. If either fails, the old worker stays, and the page and the terminal say so.
+2. The old worker waits until no change can be undone any more, for at most 30 seconds. It then stops as it does with Ctrl+C, which sends what is left.
+3. The reloader starts the new worker. If that stops at once after all, the reloader waits for the next pull.
+
+What must outlive a worker stays with the reloader:
+
+- **The lock**, so that no second copy starts in between.
+- **The port.** Requests that arrive during a restart wait for the new worker. Letting go of the port would also let another user's program take it, and open pages would send it their key.
+- **The page's key**, so that open pages stay signed in. The worker gets it through a pipe, so it is never on disk or in the list of running programs. The secret behind the tickets is new for each worker, because a worker doesn't know which tickets were used before it.
+
+A worker that is stopping answers 503 and does nothing with the request, so the page can safely send it again. The page also learns which version of its files the server has. When that differs from its own, it loads again as soon as you aren't in the middle of something, and returns to the same place.
+
+The reloader's own code stays as it was until you start the app again, so keep it small. If you change what the reloader and the worker expect of each other, raise `PROTOCOL` in `checkout.py`: a reloader from before the change then asks for a full restart.
 
 ## The page
 

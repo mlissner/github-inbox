@@ -5,6 +5,12 @@
  * @import {Update} from './types.js'
  */
 
+/** How long to wait for an app that is restarting, and between attempts. In ms. */
+const RESTART = 30e3;
+const RETRY = 250;
+/** The server answers within 25 seconds, even when there is no news. In ms. */
+const SILENCE = 45e3;
+
 const KEY = 'github-inbox-key';
 
 export class RequestError extends Error {
@@ -32,16 +38,27 @@ async function signIn() {
 /** @type {Promise<void> | undefined} */
 let signedIn;
 
-/** @param {string} path @param {RequestInit} [options] */
+/**
+ * Asks, and asks again while the app is stopping. It does nothing with a request that it
+ * answers with a 503, so not even a change can happen twice.
+ *
+ * @param {string} path
+ * @param {RequestInit} [options]
+ */
 async function request(path, options = {}) {
   signedIn ??= signIn().catch(() => {});
   await signedIn;
-  // read each time: when the app starts again, the tab that it opens stores a new key
-  const key = localStorage.getItem(KEY) ?? '';
-  const headers = { ...options.headers, Authorization: `Bearer ${key}` };
-  const response = await fetch(`/api/${path}`, { ...options, headers });
-  if (!response.ok) throw new RequestError(response.status);
-  return response.json();
+  const giveUp = Date.now() + RESTART;
+  for (;;) {
+    // read each time: when the app starts again, the tab that it opens stores a new key
+    const key = localStorage.getItem(KEY) ?? '';
+    const headers = { ...options.headers, Authorization: `Bearer ${key}` };
+    const response = await fetch(`/api/${path}`, { ...options, headers });
+    if (response.ok) return response.json();
+    if (response.status !== 503 || Date.now() > giveUp)
+      throw new RequestError(response.status);
+    await new Promise((done) => setTimeout(done, RETRY));
+  }
 }
 
 /** @param {string} path @param {object} [body] @param {RequestInit} [options] */
@@ -55,6 +72,10 @@ export const post = (path, body = {}, options = {}) =>
 
 /** @type {Promise<unknown>} */
 let queue = Promise.resolve();
+let unsaved = 0;
+
+/** Whether something you did is still on its way to the server. */
+export const saving = () => unsaved > 0;
 
 /**
  * Changes run one after the other, so that a later one can't be overtaken.
@@ -64,8 +85,13 @@ let queue = Promise.resolve();
  * @returns {Promise<T>}
  */
 export function inOrder(send) {
+  unsaved++;
   const answer = queue.then(send);
-  queue = answer.catch(() => {});
+  queue = answer
+    .catch(() => {})
+    .then(() => {
+      unsaved--;
+    });
   return answer;
 }
 
@@ -77,4 +103,6 @@ export function inOrder(send) {
  * @returns {Promise<Update>}
  */
 export const changesSince = (version, signal) =>
-  request(`state?since=${version}`, { signal });
+  request(`state?since=${version}`, {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(SILENCE)]),
+  });

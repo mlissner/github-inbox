@@ -1,6 +1,6 @@
 # The page
 
-Plain JavaScript modules that the browser loads as they are. There is no build step: edit a file and reload. To run it with made-up threads, use the browser tests (`npm run test:page -- --ui`).
+Plain JavaScript modules that the browser loads as they are. There is no build step: edit a file, start the app again and reload. To run it with made-up threads, use the browser tests (`npm run test:page -- --ui`).
 
 ## How it works
 
@@ -22,6 +22,7 @@ Plain JavaScript modules that the browser loads as they are. There is no build s
 | `replies.js`, `composer.js`                                                              | Drafts, comments, closing and reopening; and the box for them below the thread                   |
 | `nav.js`, `list.js`, `details.js`, `rules-page.js`                                       | One part of the page each                                                                        |
 | `buttons.js`, `menus.js`, `popover.js`, `toast.js`, `status.js`, `people.js`, `icons.js` | Pieces those parts share                                                                         |
+| `renew.js`                                                                               | Loads the page again when the app has a newer one                                                |
 | `keyboard.js`, `columns.js`                                                              | Shortcuts, and the dividers between the columns                                                  |
 | `markdown.js`                                                                            | Turns comments into HTML that is safe to show                                                    |
 | `dom.js`                                                                                 | Makes elements, and keeps the keyboard focus through a redraw                                    |
