@@ -8,7 +8,6 @@ dist/
 
 # Tool caches
 .coverage
-.mypy_cache/
 .ruff_cache/
 
 # Tools for the page

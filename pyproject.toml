@@ -23,7 +23,11 @@ packages = ["src/github_inbox"]
 
 # Tools for working on the app. People who install it don't get these.
 [dependency-groups]
-dev = ["pyrefly>=1.5", "ruff>=0.17"]
+dev = [
+    "pre-commit>=4",
+    "pyrefly>=1.5",
+    "ruff>=0.17",
+]
 
 [tool.ruff.lint]
 select = [
