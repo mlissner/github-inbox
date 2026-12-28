@@ -25,6 +25,8 @@ Plain JavaScript modules that the browser loads as they are. There is no build s
 | `earlier.js`                                                                             | Gets the comments that a thread leaves out, when you open them                                   |
 | `nav.js`, `list.js`, `details.js`, `rules-page.js`                                       | One part of the page each                                                                        |
 | `buttons.js`, `menus.js`, `popover.js`, `toast.js`, `status.js`, `people.js`, `icons.js` | Pieces those parts share                                                                         |
+| `places.js`                                                                              | What counts as a place, and which steps Back takes back. No page in here                         |
+| `history.js`                                                                             | Keeps the browser's history in step with the state, and brings back a place as you left it       |
 | `renew.js`                                                                               | Loads the page again when the app has a newer one                                                |
 | `keyboard.js`, `columns.js`                                                              | Shortcuts, and the dividers between the columns                                                  |
 | `markdown.js`                                                                            | Turns comments into HTML that is safe to show                                                    |
@@ -39,6 +41,7 @@ Plain JavaScript modules that the browser loads as they are. There is no build s
 - **Text from GitHub is untrusted.** Give it to `h()`, which only makes text, or to `markdown()`, which only lets through the tags and attributes it lists. Make links with `link()`, which refuses anything but web addresses. Never set `innerHTML`; the server's content security policy blocks it. Inline styles are blocked too, so use a class.
 - **The reply box is the exception to redraws.** `composer.js` makes it once and then updates it, so that your cursor stays where it is.
 - **A redraw replaces elements**, so give anything that can have the focus a `data-focus` name. That is how the focus finds its way back.
+- **The history follows the state.** To go somewhere, change the state and call `redraw()`; never call `history` yourself. A new filter or view belongs in `PLACE` in `places.js`, and is then saved, compared and restored with the rest.
 - **A count says what it counts**, a picture of a person has their name beside it, and every row says why it is there.
 - **Icons are decoration.** A button with only an icon needs an `aria-label`.
 

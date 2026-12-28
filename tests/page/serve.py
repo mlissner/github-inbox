@@ -107,7 +107,11 @@ def main() -> None:
         access = Access()
         server = make_server(engine, access, 0)
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        answer({"address": f"{server.origin}/#ticket={make_ticket(access.secret)}"})
+
+        def link() -> str:
+            return f"{server.origin}/#ticket={make_ticket(access.secret)}"
+
+        answer({"address": link()})
         for line in sys.stdin:
             news: Line = json.loads(line)
             fake.people = news.get("people", fake.people)
@@ -127,6 +131,7 @@ def main() -> None:
                     "sync_asked": engine._sync_asked,
                     "sent": sent,
                     "asked_for_people": fake.asked_for_people,
+                    "address": link(),
                 }
             )
         store.close()
