@@ -162,6 +162,21 @@ class ShowTest(unittest.TestCase):
                 self.assertIn(link, shown)
 
 
+class StopSignalsTest(unittest.TestCase):
+    def test_a_first_request_is_noted_and_a_second_is_final(self) -> None:
+        for name in ("SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"):
+            if number := getattr(signal, name, None):
+                self.addCleanup(signal.signal, number, signal.getsignal(number))
+        asked, let_go = cli.stop_signals()
+        # A plain list, not an Event: the handler may interrupt any code, so it must
+        # not wait for a lock that the interrupted code holds.
+        self.assertIs(type(asked), list)
+        signal.raise_signal(signal.SIGINT)
+        self.assertEqual(asked, [signal.SIGINT])
+        let_go()
+        self.assertEqual(signal.getsignal(signal.SIGINT), signal.SIG_DFL)
+
+
 class RunTest(unittest.TestCase):
     """The whole program, as its own process."""
 

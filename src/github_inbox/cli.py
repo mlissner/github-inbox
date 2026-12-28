@@ -8,6 +8,7 @@ import signal
 import sqlite3
 import sys
 import threading
+import time
 import webbrowser
 from collections.abc import Callable, Sequence
 from importlib import metadata
@@ -127,37 +128,41 @@ def build(
     return engine, server
 
 
-def stop_signals() -> tuple[threading.Event, Callable[[], None]]:
-    """An event set by a request to stop, and what makes the next request final."""
-    stop = threading.Event()
+def stop_signals() -> tuple[list[int], Callable[[], None]]:
+    """A list that fills when asked to stop, and what makes the next request final.
+
+    It isn't an Event, because a signal handler interrupts the main thread wherever that
+    is. If that were inside Event.wait, Event.set would wait forever for its lock.
+    """
+    asked: list[int] = []
     caught: list[int] = []
     # Closing the terminal sends SIGHUP. SIGBREAK is Ctrl+Break on Windows.
     for name in ("SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"):
         number = getattr(signal, name, None)
         # nohup has SIGHUP ignored, and so has a script SIGINT in the background.
         if number is not None and signal.getsignal(number) != signal.SIG_IGN:
-            signal.signal(number, lambda *_: stop.set())
+            signal.signal(number, lambda number, _: asked.append(number))
             caught.append(number)
 
     def let_go() -> None:
         for number in caught:
             signal.signal(number, signal.SIG_DFL)
 
-    return stop, let_go
+    return asked, let_go
 
 
 def run(folder: Path, instance: Instance, args: argparse.Namespace) -> None:
     access = Access()
     engine, server = build(folder, access, args)
-    stop, let_go = stop_signals()
+    asked, let_go = stop_signals()
     # In a thread, because some browsers don't return until they are closed.
     threading.Thread(target=server.serve_forever, daemon=True).start()
     engine.run()
     instance.announce(server.server_port, access.secret)
     show(server.server_port, access.secret, not args.no_browser)
     say("Press Ctrl+C to stop.")
-    while not stop.wait(0.5):  # Windows can't interrupt a wait that has no end
-        pass
+    while not asked:
+        time.sleep(0.2)
     let_go()
     instance.withdraw()
     server.stop()
