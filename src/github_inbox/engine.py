@@ -1,331 +1,390 @@
-"""Keeps the inbox and GitHub in step. One thread syncs and sends changes; a few more fetch thread details."""
+"""Keeps the inbox and GitHub in step.
+
+One thread syncs and sends changes, so those never overlap. A few others fetch thread
+details. Network requests are made without holding the inbox's lock.
+"""
 
 import itertools
 import queue
 import threading
 import time
 import traceback
+from dataclasses import replace
+from typing import Any
 
 from . import sync
-from .feed import DAYS, Builder, bare, item_id, now, shift
-from .github import GitHubError, find_token
+from .feed import ACTIVITY_DAYS, ThreadBuilder, outline
+from .github import GitHub, GitHubError, find_token
+from .inbox import Entry, Inbox
+from .model import Notification, SavedState, shift, utc_now
+from .store import Store
+from .sync import Change
 
-UNDO = 8  # seconds a click waits before it is sent to GitHub, so that Undo works
-FULL = 300  # seconds between full syncs when nothing seems to change
-STALE = 300  # seconds before opening a thread fetches its details again
-MUTE_CHECK = 12 * 3600  # seconds between checks of a thread's subscription
-RESERVE = 300  # requests per hour left for everything else on this login
+UNDO_SECONDS = 8  # how long an action waits before it is sent, so that Undo can stop it
+FULL_SYNC_SECONDS = 300  # between full syncs while GitHub reports no changes
+RETRY_SECONDS = 60
+STALE_SECONDS = 300  # opening a thread fetches its details again after this long
+MUTE_CHECK_SECONDS = 12 * 3600
+MUTE_CHECKS_PER_SYNC = 40
+RESERVED_REQUESTS = 300  # per hour, left for everything else that uses this login
 WORKERS = 4
-STATE_KEYS = {"d": str, "r": str, "s": str, "sa": str, "x": str, "n": int}
+STOP_SECONDS = 10  # how long closing waits for requests that are under way
+
+LOGIN_EXPIRED = (
+    "GitHub no longer accepts this login."
+    " Run “gh auth login” in a terminal, then sync again."
+)
+SYNC_FAILED = "Something went wrong while syncing. The terminal has the details."
+FEW_REQUESTS_LEFT = (
+    "Most of GitHub’s hourly request limit is used, so some details will load later."
+)
 
 
 class Engine:
-    def __init__(self, gh, store):
-        self.gh, self.store = gh, store
-        self.cv = threading.Condition(threading.RLock())
-        saved = store.all("item")
-        self.items = {i: d["item"] for i, d in saved.items()}
-        self.notes = {i: d["note"] for i, d in saved.items()}
-        self.built = {i: d["built"] for i, d in saved.items()}  # i: [notification time it was built for, when]
-        self.state, self.base = store.all("state"), store.all("base")
-        config = store.all("config")
-        self.rules = config.get("rules") or {"def": {}, "repos": {}}
-        self.layout = config.get("layout") or {}
-        self.pics, self.me = config.get("pics") or {}, config.get("me")
-        self.last_sync, self.warn = config.get("synced") or "", ""
-        self.look_back = DAYS  # longer for one sync after an import, to find threads snoozed long ago
-        self.syncing, self.stopping, self.sync_asked = False, False, False
-        self.start = self.version = int(time.time() * 1000)
-        self.changed = {}  # document: version it last changed at
-        self.due = {}  # thread: when to send its changes
-        self.jobs, self.queued, self.order = queue.PriorityQueue(), {}, itertools.count()
+    def __init__(self, github: GitHub, store: Store) -> None:
+        self.github = github
+        self.inbox = Inbox(store)
+        self._send_at: dict[str, float] = {}  # thread id: when to send its changes
+        self._sync_asked = False
+        self._stopping = False
+        self._jobs: queue.PriorityQueue[tuple[tuple[int, float], str]] = (
+            queue.PriorityQueue()
+        )
+        self._queued: dict[
+            str, tuple[int, float]
+        ] = {}  # thread id: its place in the queue
+        self._places = itertools.count()
+        self._threads: list[threading.Thread] = []
 
-    # ---- what the page sees ----
+    # ---- what the page asks for ----
 
-    def touch(self, *docs):
-        with self.cv:
-            self.version += 1
-            for doc in docs:
-                self.changed[doc] = self.version
-            self.cv.notify_all()
+    def view(self, since: int = 0, wait: float = 0) -> dict[str, Any]:
+        return self.inbox.view(since, wait)
 
-    def view(self, since=0, wait=0):
-        """What changed after a version, waiting for something to change if nothing has. Everything, for an unknown version."""
-        with self.cv:
-            if self.start <= since <= self.version:
-                self.cv.wait_for(lambda: self.version > since or self.stopping, wait)
-                ids = [d for d, v in self.changed.items() if v > since]
-                items, states, full = {i for k, i in ids if k == "item"}, {i for k, i in ids if k == "state"}, False
-            else:
-                items, states, full = self.items, self.state, True
-            repos = sorted({it["r"] for it in self.items.values()}, key=str.lower)
-            return {
-                "v": self.version, "full": full,
-                "items": [self.items[i] for i in items if i in self.items], "gone": [] if full else [i for i in items if i not in self.items],
-                "threads": {i: self.state.get(i, {}) for i in states},
-                "rules": self.rules, "layout": self.layout, "pics": self.pics,
-                "meta": {"me": (self.me or {}).get("login", ""), "at": self.last_sync, "syncing": self.syncing, "loading": len(self.queued), "warn": self.warn, "repos": repos},
-            }
+    def act(
+        self, action: str, threads: dict[str, str], until: str = ""
+    ) -> dict[str, Any]:
+        with self.inbox.changed:
+            answer = self.inbox.act(action, threads, until)
+            self._send_later(threads)
+            return answer
 
-    # ---- what the page does ----
+    def undo(self, token: int) -> dict[str, Any]:
+        with self.inbox.changed:
+            answer = self.inbox.undo(token)
+            self._send_later(answer["states"])
+            return answer
 
-    def act(self, changes):
-        with self.cv:
-            for i, patch in changes.items():
-                if i not in self.items or not all(type(v) is STATE_KEYS.get(k) for k, v in patch.items()):
-                    raise ValueError("unknown thread or field")
-            docs = []
-            for i, patch in changes.items():
-                self.state[i] = {**self.state.get(i, {}), **patch}
-                docs.append(("state", i, self.state[i]))
-                if i in self.base:
-                    if patch.get("d") or patch.get("r"):
-                        self.base[i]["seen"] = max((e["at"] for e in self.items[i]["ev"]), default="")
-                    self.base[i].pop("skip", None)
-                    docs.append(("base", i, self.base[i]))
-                self.due[i] = time.time() + UNDO
-            self.store.write(*docs)
-            self.touch(*[("state", i) for i in changes])
+    def set_rules(self, patch: dict[str, Any]) -> None:
+        self.inbox.set_rules(patch)
 
-    def set_rules(self, patch):
-        with self.cv:
-            for scope, levels in [("", patch.get("def", {})), *patch.get("repos", {}).items()]:
-                if not all(isinstance(k, str) and v in ("", "all", "inv", "mine", "off") for k, v in levels.items()):
-                    raise ValueError("unknown rule")
-                own = self.rules["repos"].setdefault(scope, {}) if scope else self.rules["def"]
-                own.update(levels)
-            self.store.write(("config", "rules", self.rules))
-            self.touch()
+    def set_layout(self, patch: dict[str, float]) -> None:
+        self.inbox.set_layout(patch)
 
-    def set_layout(self, patch):
-        with self.cv:
-            self.layout.update({k: float(v) for k, v in patch.items() if k in ("nav", "pane")})
-            self.store.write(("config", "layout", self.layout))
-            self.touch()
+    def sync_now(self) -> None:
+        with self.inbox.changed:
+            self._sync_asked = True
+            self.inbox.changed.notify_all()
 
-    def sync_now(self):
-        with self.cv:
-            self.sync_asked = True
-            self.cv.notify_all()
-
-    def opened(self, i):
-        """Fetch the details again when a thread is opened and they may be out of date."""
-        with self.cv:
-            if i in self.items and time.time() - self.built.get(i, ["", 0])[1] > STALE:
-                self.enqueue(i, first=True)
+    def refresh(self, thread_id: str) -> None:
+        """A thread was opened: fetch its details again if they may be out of date."""
+        with self.inbox.changed:
+            entry = self.inbox.entry(thread_id)
+            if entry and time.time() - entry.fetched > STALE_SECONDS:
+                self._enqueue(thread_id, first=True)
 
     # ---- running ----
 
-    def run(self):
-        for target in [self.loop, *[self.work] * WORKERS]:
-            threading.Thread(target=target, daemon=True).start()
+    def run(self) -> None:
+        for target in [self._loop, *[self._fetch_details] * WORKERS]:
+            thread = threading.Thread(target=target, daemon=True)
+            self._threads.append(thread)
+            thread.start()
 
-    def stop(self):
-        with self.cv:
-            self.stopping = True
-            self.cv.notify_all()
-        self.send(everything=True)
+    def stop(self) -> None:
+        """Stop, after sending what still waits. Raises GitHubError if that fails."""
+        with self.inbox.changed:
+            self._stopping = self.inbox.closed = True
+            self.inbox.changed.notify_all()
+        for _ in range(WORKERS):
+            self._jobs.put(
+                ((-1, 0), "")
+            )  # wakes a worker that waits for something to do
+        deadline = time.time() + STOP_SECONDS
+        for thread in self._threads:
+            thread.join(max(0, deadline - time.time()))
+        self.send_changes(everything=True)
 
-    def loop(self):
-        last_full = next_poll = 0
-        while not self.stopping:
+    def _loop(self) -> None:
+        next_full = next_poll = 0.0
+        while not self._stopping:
             try:
-                self.send()
-                t = time.time()
-                asked, self.sync_asked = self.sync_asked, False
-                if asked or t - last_full > FULL or (t > next_poll and self.gh.changed()):
-                    last_full = time.time()  # also after a failure, so that an outage is not met with a flood
+                self.wake_snoozed()
+                self.send_changes()
+                now = time.time()
+                asked, self._sync_asked = self._sync_asked, False
+                due = asked or now >= next_full
+                if due or (now >= next_poll and self.github.notifications_changed()):
+                    next_full = (
+                        now + FULL_SYNC_SECONDS
+                    )  # even if it fails, not to flood GitHub
                     self.sync()
-                if t > next_poll:
-                    next_poll = time.time() + self.gh.poll_every
-            except GitHubError as e:
-                next_poll = time.time() + self.gh.poll_every
-                self.problem(e)
+            except GitHubError as error:
+                self._report(error)
             except Exception:
                 traceback.print_exc()
-                next_poll = time.time() + self.gh.poll_every
-                self.report("Something went wrong while syncing. The terminal has the details. Trying again in a minute.")
-            with self.cv:
-                soonest = min([next_poll, *self.due.values()])
-                self.cv.wait_for(lambda: self.stopping or self.sync_asked or (self.due and min(self.due.values()) < soonest), max(0.2, soonest - time.time()))
+                self.inbox.set_status(warning=SYNC_FAILED)
+            if time.time() >= next_poll:
+                next_poll = time.time() + self.github.poll_interval
+            self._rest(min(next_poll, next_full))
 
-    def report(self, text):
-        with self.cv:
-            if text != self.warn:
-                self.warn = text
-                self.touch()
+    def _rest(self, until: float) -> None:
+        """Wait for the next thing to do, or for the page to ask for something."""
+        with self.inbox.changed:
+            while not self._stopping and not self._sync_asked:
+                wait = min([until, *self._send_at.values()]) - time.time()
+                if wait <= 0:
+                    return
+                self.inbox.changed.wait(wait)
 
-    def problem(self, e):
-        if e.status == 401:
-            if (token := find_token()) and token != self.gh.token:
-                self.gh.token = token  # signed in again since the app started
-                return self.sync_now()
-            return self.report("GitHub no longer accepts this login. Run “gh auth login” in a terminal, then sync again.")
-        self.report(str(e))
+    def _report(self, error: GitHubError) -> None:
+        if error.status != 401:
+            self.inbox.set_status(warning=str(error))
+            return
+        token = find_token()
+        if (
+            token and token != self.github.token
+        ):  # signed in again since the app started
+            self.github.token = token
+            self.sync_now()
+        else:
+            self.inbox.set_status(warning=LOGIN_EXPIRED)
 
-    # ---- GitHub to here ----
+    # ---- from GitHub ----
 
-    def sync(self):
-        with self.cv:
-            self.syncing = True
-            self.touch()
+    def sync(self) -> None:
+        """Read GitHub's list of notifications and fold it into the inbox."""
+        self.inbox.set_status(syncing=True)
         try:
-            if not self.me:
-                self.me = self.gh.me()
-                self.store.write(("config", "me", self.me))
-            since = shift(now(), days=-DAYS)
-            notes = self.gh.notifications(shift(now(), days=-self.look_back))
-            with self.cv:
-                notes = [n for n in notes if n["updated_at"] >= since or self.held(item_id(n))]
-            self.fold(notes, since)
-            self.look_back = DAYS
-            self.check_mutes()
-            with self.cv:
-                self.last_sync, self.warn = now(), ""
-                self.store.write(("config", "synced", self.last_sync))
+            if not self.inbox.login:
+                self.inbox.save_config(login=self.github.me())
+            since = shift(utc_now(), days=-ACTIVITY_DAYS)
+            notes = self.github.notifications(since)
+            with self.inbox.changed:
+                for note in notes:
+                    self._merge(note)
+                self._remove_old({note.thread_id for note in notes}, since)
+            self._check_mutes()
+            self.inbox.save_config(synced_at=utc_now())
+            self.inbox.set_status(warning="")
         finally:
-            with self.cv:
-                self.syncing = False
-                self.touch()
+            self.inbox.set_status(syncing=False)
 
-    def held(self, i):
-        """Snoozed, or back from a snooze and not yet dealt with."""
-        s = self.state.get(i, {})
-        return bool(s.get("s")) and not (s.get("d") or "") > (s.get("sa") or "")
+    def _merge(self, note: Notification) -> None:
+        entry = self.inbox.entry(note.thread_id)
+        if not entry:
+            entry = Entry(note, outline(note, loading=True), SavedState())
+            self.inbox.add(entry)
+            is_new = True
+        else:
+            is_new = False
+        old = (entry.note, entry.state, entry.known)
+        entry.state, entry.known = sync.merge(
+            entry.state, entry.known, note, time.time()
+        )
+        entry.note = note
+        if entry.thread["loading"] and entry.thread["version"] < note.updated_at:
+            entry.thread = outline(note, loading=True)
+        # Done threads get their details only when opened, which saves most of the
+        # requests.
+        if not note.done and (
+            not entry.fetched or entry.thread["version"] < note.updated_at
+        ):
+            self._enqueue(note.thread_id)
+        if is_new or old != (entry.note, entry.state, entry.known):
+            self.inbox.save(note.thread_id)
+        self._send_if_needed(note.thread_id)
 
-    def fold(self, notes, since):
-        with self.cv:
-            docs, touched, here = [], [], set()
-            for full in notes:
-                i = item_id(full)
-                here.add(i)
-                note = {k: full[k] for k in ("id", "updated_at", "reason", "unread", "done", "last_read_at") if k in full}
-                note.update(subject={k: full["subject"].get(k) for k in ("type", "title", "url")}, repository={"full_name": full["repository"]["full_name"]})
-                old = self.notes.get(i)
-                state, self.base[i] = sync.merge(self.state.get(i, {}), self.base.get(i), note)
-                fresh = not old or old["updated_at"] != note["updated_at"]
-                self.notes[i] = note
-                # details that never arrived are replaced too: the title and reason may be new
-                if i not in self.items or (fresh and self.items[i].get("raw")):
-                    self.items[i] = {**bare(note), "raw": 1}
-                    touched.append(("item", i))
-                if not note["done"] and self.built.get(i, [""])[0] != note["updated_at"]:
-                    self.enqueue(i)
-                if not fresh or note["done"]:
-                    state = sync.settle(state, self.base[i], self.items[i])
-                if state != self.state.get(i, {}):
-                    self.state[i] = state
-                    docs.append(("state", i, state))
-                    touched.append(("state", i))
-                docs.append(("base", i, self.base[i]))
-                if fresh or note != old:
-                    docs.append(self.item_doc(i))
-                if sync.wanted(state, self.base[i]):
-                    self.due.setdefault(i, 0)
-            for i in [i for i in self.items if i not in here]:
-                if not self.held(i) and self.notes[i]["updated_at"] < since:
-                    for d in (self.items, self.notes, self.built, self.base, self.due):
-                        d.pop(i, None)
-                    docs += [("item", i, None), ("base", i, None)]
-                    touched.append(("item", i))
-            old = shift(since, days=-45)
-            for i in [i for i, s in self.state.items() if i not in self.items and max([s.get(k) or "" for k in "drsx"]) < old]:
-                del self.state[i]
-                docs.append(("state", i, None))
-            self.store.write(*docs)
-            self.touch(*touched)
+    def _remove_old(self, listed: set[str], since: str) -> None:
+        gone = [
+            entry.thread["id"]
+            for entry in self.inbox.entries()
+            if entry.thread["id"] not in listed
+            and not entry.held
+            and entry.note.updated_at < since
+        ]
+        if gone:
+            self.inbox.remove(*gone)
 
-    def check_mutes(self):
-        with self.cv:
-            old = time.time() - MUTE_CHECK
-            ids = [i for i, b in self.base.items() if b.get("subat", 0) < old and (not b["done"] or self.state.get(i, {}).get("x"))]
-            ids = sorted(ids, key=lambda i: self.base[i]["updated"], reverse=True)[:40]
-        for i in ids:
+    def _check_mutes(self) -> None:
+        """GitHub's list doesn't tell whether I unsubscribed there, so ask, in turns."""
+        due = [
+            entry
+            for entry in self.inbox.entries()
+            if entry.known
+            and time.time() - entry.known.mute_checked > MUTE_CHECK_SECONDS
+            and (not entry.known.done or entry.state.unsubscribed_at)
+        ]
+        due.sort(key=lambda entry: entry.note.updated_at, reverse=True)
+        for entry in due[:MUTE_CHECKS_PER_SYNC]:
             try:
-                off = self.gh.muted(self.base[i]["id"])
-            except GitHubError as e:
-                if e.temporary: raise
-                off = None
-            with self.cv:
-                if i in self.base:
-                    self.state[i], self.base[i] = sync.merge_muted(self.state.get(i, {}), self.base[i], off, now())
-                    self.store.write(("state", i, self.state[i]), ("base", i, self.base[i]))
-                    self.touch(("state", i))
-                    if sync.wanted(self.state[i], self.base[i]): self.due.setdefault(i, 0)
+                muted = self.github.is_muted(entry.note.id)
+            except GitHubError as error:
+                if error.temporary:
+                    raise
+                muted = None
+            with self.inbox.changed:
+                thread_id = entry.thread["id"]
+                if entry.known and self.inbox.entry(thread_id) is entry:
+                    merged = sync.merge_muted(
+                        entry.state, entry.known, muted, time.time()
+                    )
+                    entry.state, entry.known = merged
+                    self.inbox.save(thread_id)
+                    self._send_if_needed(thread_id)
 
-    # ---- here to GitHub ----
+    def wake_snoozed(self) -> None:
+        now = utc_now()
+        with self.inbox.changed:
+            for entry in self.inbox.entries():
+                if entry.state.snoozed_until and entry.state.snoozed_until <= now:
+                    entry.state = sync.bring_back(
+                        entry.state, entry.state.snoozed_until
+                    )
+                    self.inbox.save(entry.thread["id"])
 
-    def send(self, everything=False):
-        with self.cv:
-            ready = [i for i, t in self.due.items() if everything or t <= time.time()]
-        for i in ready:
-            with self.cv:
-                self.due.pop(i, None)
-                if i not in self.base: continue
-                ops, tid = sync.wanted(self.state.get(i, {}), self.base[i]), self.base[i]["id"]
-            for op in ops:
-                try:
-                    if op in ("done", "read"):
-                        if self.gh.thread(tid)["updated_at"] > self.base[i]["updated"]:
-                            self.sync_now()  # there is activity that has not been shown here: don't bury it
-                            continue
-                        (self.gh.mark_done if op == "done" else self.gh.mark_read)(tid)
-                        result = {"unread": False, **({"done": True} if op == "done" else {})}
-                    else:
-                        self.gh.mute(tid, op == "mute")
-                        result = {"off": op == "mute"}
-                except GitHubError as e:
-                    if e.temporary:
-                        with self.cv: self.due.setdefault(i, time.time() + 60)
-                        raise
-                    self.report(f"GitHub refused a change to “{self.items[i]['t'][:60]}”. It was kept here only.")
-                    result = {"skip": [*self.base[i].get("skip", []), op]}
-                with self.cv:
-                    self.base[i].update(result, pushed=time.time())
-                    self.store.write(("base", i, self.base[i]))
+    # ---- to GitHub ----
+
+    def _send_later(self, thread_ids: Any) -> None:
+        for thread_id in thread_ids:
+            self._send_at[thread_id] = time.time() + UNDO_SECONDS
+        self.inbox.changed.notify_all()
+
+    def _send_if_needed(self, thread_id: str) -> None:
+        entry = self.inbox.entry(thread_id)
+        if entry and entry.known and sync.changes_to_send(entry.state, entry.known):
+            self._send_at.setdefault(thread_id, time.time())
+
+    def send_changes(self, everything: bool = False) -> None:
+        """Send the changes whose time to undo them has passed."""
+        with self.inbox.changed:
+            now = time.time()
+            due = [i for i, at in self._send_at.items() if everything or at <= now]
+        for thread_id in due:
+            with self.inbox.changed:
+                self._send_at.pop(thread_id, None)
+                entry = self.inbox.entry(thread_id)
+                if not entry or not entry.known:
+                    continue
+                changes = sync.changes_to_send(entry.state, entry.known)
+            for change in changes:
+                self._send(entry, change)
+
+    def _send(self, entry: Entry, change: Change) -> None:
+        assert entry.known
+        thread_id, note_id, version = (
+            entry.thread["id"],
+            entry.note.id,
+            entry.known.version,
+        )
+        try:
+            if (
+                change in ("done", "read")
+                and self.github.notification_version(note_id) > version
+            ):
+                self.sync_now()  # activity that hasn't been shown here: don't hide it
+                return
+            match change:
+                case "done":
+                    self.github.mark_done(note_id)
+                case "read":
+                    self.github.mark_read(note_id)
+                case "mute" | "unmute":
+                    self.github.set_muted(note_id, change == "mute")
+        except GitHubError as error:
+            if error.temporary:
+                with self.inbox.changed:
+                    self._send_at.setdefault(thread_id, time.time() + RETRY_SECONDS)
+                raise
+            title = entry.thread["title"][:60]
+            text = (
+                f"GitHub refused a change to “{title}”. It was only made here. {error}"
+            )
+            self.inbox.set_status(warning=text)
+            with self.inbox.changed:
+                entry.known = replace(
+                    entry.known, refused=(*entry.known.refused, change)
+                )
+                self.inbox.save(thread_id)
+            return
+        with self.inbox.changed:
+            entry.known = sync.after_sending(entry.known, change, time.time())
+            self.inbox.save(thread_id)
 
     # ---- details ----
 
-    def enqueue(self, i, first=False):
-        rank = (0 if first else 1, -time.time() if first else next(self.order))
-        if i not in self.queued or first:
-            self.queued[i] = rank
-            self.jobs.put((rank, i))
+    def _enqueue(self, thread_id: str, first: bool = False) -> None:
+        if thread_id in self._queued and not first:
+            return
+        number = next(self._places)
+        place = (0, -number) if first else (1, number)
+        self._queued[thread_id] = place
+        self._jobs.put((place, thread_id))
+        self.inbox.set_status(loading=len(self._queued))
 
-    def work(self):
-        while not self.stopping:
-            rank, i = self.jobs.get()
-            with self.cv:
-                if self.queued.get(i) != rank: continue
-                if i not in self.notes:
-                    del self.queued[i]
-                    continue
-                note, held = self.notes[i], self.state.get(i, {}).get("sa")
-            item = None
+    def _fetch_details(self) -> None:
+        while not self._stopping:
+            place, thread_id = self._jobs.get()
+            with self.inbox.changed:
+                if self._queued.get(thread_id) != place:
+                    continue  # it was moved to the front, and done there
             try:
-                if rank[0] and self.gh.remaining is not None and self.gh.remaining < RESERVE:
-                    raise GitHubError(429, "Most of GitHub’s hourly request limit is used, so some details will load later.")
-                builder = Builder(self.gh, self.me)
-                item = builder.build(note, held and shift(held, days=-DAYS))
-            except GitHubError as e:
-                self.problem(e)  # the next sync tries again
+                self.fetch_thread(thread_id, asked_for=place[0] == 0)
+            except GitHubError as error:
+                self._report(error)  # the next sync tries again
             except Exception:
                 traceback.print_exc()
-                item = bare(note)
-            with self.cv:
-                if self.queued.get(i) == rank: del self.queued[i]
-                if not item or i not in self.items:
-                    self.touch()
-                    continue
-                self.items[i], self.built[i] = item, [note["updated_at"], time.time()]
-                self.state[i] = sync.settle(self.state.get(i, {}), self.base[i], item)
-                docs = [self.item_doc(i), ("state", i, self.state[i])]
-                pics = {k: v for k, v in builder.avatars.items() if self.pics.get(k) != v}
-                if pics:
-                    self.pics.update(pics)
-                    docs.append(("config", "pics", self.pics))
-                self.store.write(*docs)
-                self.touch(("item", i), ("state", i))
+            with self.inbox.changed:
+                if self._queued.get(thread_id) == place:
+                    del self._queued[thread_id]
+                self.inbox.set_status(loading=len(self._queued))
 
-    def item_doc(self, i):
-        return "item", i, {"item": self.items[i], "note": self.notes[i], "built": self.built.get(i, ["", 0])}
+    def fetch_thread(self, thread_id: str, asked_for: bool = True) -> None:
+        entry = self.inbox.entry(thread_id)
+        if not entry:
+            return
+        remaining = self.github.remaining
+        if not asked_for and remaining is not None and remaining < RESERVED_REQUESTS:
+            raise GitHubError(429, FEW_REQUESTS_LEFT)
+        # Ask for the version first: the details then hold everything up to it, or more.
+        note = replace(entry.note, updated_at=self._current_version(entry.note))
+        builder = ThreadBuilder(self.github, self.inbox.login)
+        snoozed_at = entry.state.snoozed_at
+        since = shift(snoozed_at, days=-ACTIVITY_DAYS) if snoozed_at else ""
+        try:
+            thread = builder.build(note, since)
+        except GitHubError:
+            raise
+        except Exception:  # an answer we can't read must not hide the notification
+            traceback.print_exc()
+            thread = outline(note)
+        with self.inbox.changed:
+            if self.inbox.entry(thread_id) is not entry:
+                return
+            entry.thread, entry.fetched = thread, time.time()
+            new_faces = {
+                login: url
+                for login, url in builder.avatars.items()
+                if self.inbox.avatars.get(login) != url
+            }
+            if new_faces:
+                self.inbox.save_config(avatars={**self.inbox.avatars, **new_faces})
+            self.inbox.save(thread_id)
+
+    def _current_version(self, note: Notification) -> str:
+        try:
+            return max(note.updated_at, self.github.notification_version(note.id))
+        except GitHubError as error:
+            if error.temporary:
+                raise
+            return note.updated_at

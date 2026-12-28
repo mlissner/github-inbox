@@ -1,71 +1,217 @@
-"""Three-way merge between the inbox's state and GitHub's. Pure functions, no network.
+"""The rules that keep the inbox and GitHub in step. Pure functions: no network, no
+clock.
 
-state  what the person did here: d done at, r read at, s snoozed until, sa snoozed at, x unsubscribed at, n kept unread
-base   what GitHub was last known to say: id, updated, unread, done, off (muted; None if unknown), pushed (time of my last write),
-       seen (latest activity on screen when Done or Read was last clicked here)
+Three things are compared: what the person did here (SavedState), what GitHub was last
+known to say (Known), and what GitHub says now (Notification). Where GitHub's answer
+differs from what was known, the change was made there and is applied here. Where the
+saved state goes further than what was known, the change was made here and is sent
+there.
 
-Where GitHub differs from the base, the change was made there and is applied here. Where the state differs from the base,
-the change was made here and is sent there.
+A notification's `updated_at` serves as its version. Doing something with a thread
+records the version that was on screen, so newer activity is never covered by it. See
+docs/how-it-works.md.
 """
 
-import time
+from dataclasses import replace
+from typing import Literal
 
-SETTLE = 120  # seconds during which GitHub's lists may not show my own write yet
+from .model import (
+    Action,
+    Known,
+    Notification,
+    SavedState,
+    State,
+    Thread,
+    latest_event_at,
+)
+
+Change = Literal["done", "read", "mute", "unmute"]
+
+SETTLE_SECONDS = (
+    120  # GitHub's lists can lag this long behind a change that was just sent
+)
 
 
-def merge(state, base, note):
-    """Fold a notification from GitHub into (state, base)."""
-    s, new = dict(state), {
-        "id": note["id"], "updated": note["updated_at"], "unread": note["unread"], "done": note["done"],
-        "read": note.get("last_read_at"), "off": (base or {}).get("off"), "subat": 0, "seen": (base or {}).get("seen", ""),
+# ---- what the person does ----
+
+
+def apply_action(
+    state: SavedState,
+    action: Action,
+    thread: Thread,
+    seen_version: str,
+    now: str,
+    until: str = "",
+) -> SavedState:
+    """The state after an action on a thread that was on screen at `seen_version`."""
+    seen_at = seen_version
+    if thread["version"] == seen_version:
+        seen_at = max(seen_version, latest_event_at(thread))
+    read = replace(
+        state,
+        read_at=max(state.read_at, seen_at),
+        read_version=max(state.read_version, seen_version),
+        keep_unread=False,
+    )
+    match action:
+        case "read":
+            return read
+        case "unread":
+            return replace(state, keep_unread=True)
+        case "done":
+            return replace(
+                read,
+                done_at=max(state.done_at, seen_at),
+                done_version=max(state.done_version, seen_version),
+                snoozed_until="",
+                snoozed_at="",
+                returned_at="",
+            )
+        case "snooze":
+            return replace(
+                read,
+                snoozed_until=until,
+                snoozed_at=seen_at,
+                returned_at="",
+                unsubscribed_at="",
+            )
+        case "unsubscribe":
+            return replace(
+                read,
+                unsubscribed_at=seen_at,
+                snoozed_until="",
+                snoozed_at="",
+                returned_at="",
+            )
+        case "return":
+            return bring_back(state, now)
+        case "subscribe":
+            return replace(state, unsubscribed_at="")
+
+
+def bring_back(state: SavedState, at: str) -> SavedState:
+    """Into the inbox again, unread: because a snooze is over, or by hand."""
+    return replace(
+        state, snoozed_until="", snoozed_at="", returned_at=at, keep_unread=True
+    )
+
+
+# ---- what GitHub says ----
+
+
+def merge(
+    state: SavedState, known: Known | None, note: Notification, now: float
+) -> tuple[SavedState, Known]:
+    """Fold one entry of GitHub's list into the state."""
+    if known and note.updated_at < known.version:
+        return state, known  # an answer older than what we already have
+    same_version = known is not None and note.updated_at == known.version
+    if known and same_version and now - known.sent < SETTLE_SECONDS:
+        return state, known  # the list may not show what was just sent
+    was_done = bool(known and same_version and known.done)
+    was_unread = not known or not same_version or known.unread
+
+    if note.done and not was_done:
+        state = replace(
+            state,
+            done_at=max(state.done_at, note.updated_at),
+            done_version=max(state.done_version, note.updated_at),
+            returned_at="",
+        )
+    elif was_done and not note.done:  # moved back to the inbox on GitHub
+        state = replace(state, done_at="", done_version="")
+
+    if was_unread and not note.unread:
+        state = replace(
+            state,
+            read_at=max(state.read_at, note.last_read_at or note.updated_at),
+            read_version=max(state.read_version, note.updated_at),
+            keep_unread=False,
+        )
+    elif note.unread and not was_unread:
+        state = replace(state, read_at="", read_version="", keep_unread=True)
+
+    if known and same_version:
+        return state, replace(known, unread=note.unread, done=note.done)
+    return state, Known(
+        notification_id=note.id,
+        version=note.updated_at,
+        unread=note.unread,
+        done=note.done,
+        muted=known.muted if known else None,
+    )
+
+
+def merge_muted(
+    state: SavedState, known: Known, muted: bool | None, now: float
+) -> tuple[SavedState, Known]:
+    """Fold in what GitHub says about the subscription of a thread."""
+    known = replace(known, mute_checked=now)
+    if muted is None and known.muted is False:
+        muted = True  # there was a subscription, and now there is none
+    if muted is None or muted == known.muted or now - known.sent < SETTLE_SECONDS:
+        return state, known
+    if muted and not state.unsubscribed_at:
+        state = replace(state, unsubscribed_at=known.version)
+    elif not muted and known.muted:
+        state = replace(state, unsubscribed_at="")
+    return state, replace(known, muted=muted)
+
+
+# ---- what GitHub should be told ----
+
+
+def changes_to_send(state: SavedState, known: Known) -> list[Change]:
+    changes: list[Change] = []
+    in_inbox = state.snoozed_until or state.returned_at
+    if not known.done:
+        if state.done_version >= known.version and not in_inbox:
+            changes.append("done")
+        elif (
+            known.unread
+            and state.read_version >= known.version
+            and not state.keep_unread
+        ):
+            changes.append("read")
+    if state.unsubscribed_at and not known.muted:
+        changes.append("mute")
+    elif not state.unsubscribed_at and known.muted:
+        changes.append("unmute")
+    return [change for change in changes if change not in known.refused]
+
+
+def after_sending(known: Known, change: Change, now: float) -> Known:
+    match change:
+        case "done":
+            return replace(known, done=True, unread=False, sent=now)
+        case "read":
+            return replace(known, unread=False, sent=now)
+        case "mute" | "unmute":
+            return replace(known, muted=change == "mute", sent=now)
+
+
+# ---- what the page is told ----
+
+
+def describe(state: SavedState, known: Known | None, thread: Thread) -> State:
+    """The state as the page needs it.
+
+    Once GitHub calls a thread done or read, that covers everything in it, including
+    activity that GitHub didn't find worth a notification.
+    """
+    done_until, read_until = state.done_at, state.read_at
+    if known and thread["version"] <= known.version:
+        latest = latest_event_at(thread)
+        if known.done:
+            done_until = max(done_until, latest)
+        if not known.unread:
+            read_until = max(read_until, latest)
+    return {
+        "done_until": done_until,
+        "read_until": read_until,
+        "snoozed_until": state.snoozed_until,
+        "snoozed_at": state.snoozed_at,
+        "returned_at": state.returned_at,
+        "unsubscribed_at": state.unsubscribed_at,
+        "keep_unread": state.keep_unread,
     }
-    if base and base["updated"] == new["updated"]:
-        new.update({k: base[k] for k in ("pushed", "skip", "subat") if k in base})
-        if time.time() - new.get("pushed", 0) < SETTLE:
-            return s, {**new, "unread": base["unread"], "done": base["done"]}
-    elif base and new["updated"] > base["updated"] and not new["done"]:
-        # activity that had not been shown here when Done or Read was clicked must not be buried by that click
-        cut = max(base["updated"], base.get("seen", ""))
-        if (s.get("d") or "") >= new["updated"]: s["d"] = min(s["d"], cut)
-        if new["unread"] and (s.get("r") or "") >= new["updated"]: s["r"] = min(s["r"], cut)
-        base = None
-    if new["done"] and not (base and base["done"]):
-        s.update(d=max(s.get("d") or "", new["updated"]), n=0)
-    elif base and base["done"] and not new["done"]:
-        s["d"] = ""
-    if not new["unread"] and (not base or base["unread"]):
-        s.update(r=max(s.get("r") or "", new["read"] or new["updated"]), n=0 if base else s.get("n", 0))
-    elif base and new["unread"] and not base["unread"]:
-        s.update(r="", n=1)
-    return s, new
-
-
-def settle(state, base, item):
-    """Once GitHub calls a thread done or read, that covers all activity it has not sent a notification for."""
-    s, top = dict(state), max((e["at"] for e in item["ev"]), default="")
-    if base["done"]: s["d"] = max(s.get("d") or "", top)
-    if not base["unread"] and not s.get("n"): s["r"] = max(s.get("r") or "", top)
-    return s
-
-
-def merge_muted(state, base, off, at):
-    """Fold in what GitHub says about the thread's subscription."""
-    s, b = dict(state), {**base, "subat": time.time()}
-    if off is None and base.get("off") is False: off = True  # it had a subscription, and now has none
-    if off is None or time.time() - base.get("pushed", 0) < SETTLE or off == base.get("off"):
-        return s, b
-    if off and not s.get("x"): s["x"] = at
-    elif not off and base.get("off") and s.get("x"): s["x"] = ""
-    b["off"] = off
-    return s, b
-
-
-def wanted(state, base):
-    """The calls that would bring GitHub in line with what the person did here."""
-    s, ops, skip = state, [], base.get("skip", [])
-    done, back = s.get("d") or "", s.get("sa") or ""
-    if done >= base["updated"] and not base["done"] and done > back: ops.append("done")
-    elif (s.get("r") or "") >= base["updated"] and base["unread"] and not base["done"] and not s.get("n"): ops.append("read")
-    if s.get("x") and not base.get("off"): ops.append("mute")
-    elif not s.get("x") and base.get("off"): ops.append("unmute")
-    return [o for o in ops if o not in skip]

@@ -3,7 +3,6 @@
 import argparse
 import contextlib
 import io
-import json
 import shutil
 import signal
 import sqlite3
@@ -15,7 +14,7 @@ from importlib import metadata
 from pathlib import Path
 
 from .access import TICKET_LIFE, Access, make_ticket
-from .engine import STATE_KEYS, Engine
+from .engine import Engine
 from .github import GitHub, find_token
 from .instance import Instance
 from .server import HOST, Server, make_server
@@ -78,32 +77,9 @@ def parse(argv: Sequence[str] | None) -> argparse.Namespace:
         help="print a link and don't open the browser",
     )
     args.add_argument(
-        "--import",
-        dest="bring",
-        metavar="FILE",
-        help="bring in state exported from another inbox",
-    )
-    args.add_argument(
         "--version", action="version", version=f"github-inbox {version()}"
     )
     return args.parse_args(argv)
-
-
-def bring_in(engine: Engine, path: str | Path) -> None:
-    """Take over snoozes, unsubscribes, rules and layout from an earlier inbox."""
-    with open(path, encoding="utf-8") as f:
-        old = json.load(f)
-    threads = {
-        i: {k: v for k, v in s.items() if type(v) is STATE_KEYS.get(k)}
-        for i, s in old.get("threads", {}).items()
-        if i not in engine.state
-    }
-    engine.set_rules(old.get("rules", {}))
-    engine.set_layout(old.get("layout", {}))
-    engine.state.update(threads)
-    engine.look_back = 60
-    engine.store.write(*[("state", i, s) for i, s in threads.items()])
-    say(f"Brought in {len(threads)} threads and your rules.")
 
 
 def show(port: int, secret: str, browser: bool) -> None:
@@ -147,13 +123,6 @@ def build(
                 f"Port {args.port} can't be used: {e.strerror}. "
                 "Choose another with --port."
             ) from e
-        if args.bring:
-            try:
-                bring_in(engine, args.bring)
-            except OSError as e:
-                raise Problem(f"{args.bring} can't be read: {e.strerror}.") from e
-            except (ValueError, TypeError, AttributeError, KeyError) as e:
-                raise Problem(f"{args.bring} isn't an inbox export.") from e
         undo.pop_all()  # all is well: leave them open
     return engine, server
 
@@ -216,8 +185,6 @@ def start(args: argparse.Namespace) -> None:
         finally:
             instance.withdraw()
             instance.release()
-    if args.bring:
-        raise Problem("GitHub inbox is running. Stop it first, then import.")
     found = instance.find()
     if not found:
         raise Problem("GitHub inbox is just starting or stopping. Try again shortly.")

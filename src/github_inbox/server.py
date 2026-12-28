@@ -173,20 +173,23 @@ class Handler(BaseHTTPRequestHandler):
         self.check_key()
         engine = self.app.engine
         routes: dict[str, Callable[[dict[str, Any]], object]] = {
-            "/api/threads": engine.act,
+            "/api/actions": lambda body: engine.act(
+                body["action"], body["threads"], body.get("until", "")
+            ),
+            "/api/undo": lambda body: engine.undo(body["undo"]),
             "/api/rules": engine.set_rules,
             "/api/layout": engine.set_layout,
             "/api/sync": lambda body: engine.sync_now(),
-            "/api/open": lambda body: engine.opened(body["id"]),
+            "/api/refresh": lambda body: engine.refresh(body["id"]),
         }
         if url.path not in routes:
             raise Refused(404, "There is nothing here.")
         body = self.read_body()
         try:
-            routes[url.path](body)
+            answer = routes[url.path](body)
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             raise Refused(400, f"That change was not understood ({e}).") from None
-        return _json({}), JSON
+        return _json(answer or {}), JSON
 
     def sign_in(self, body: dict[str, Any]) -> Page:
         ticket = body.get("ticket")
