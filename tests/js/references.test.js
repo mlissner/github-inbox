@@ -33,15 +33,32 @@ test('only what GitHub found is a reference', () => {
     { text: '#12', url: `${ATLAS}/pull/12` },
     { text: '1a2b3c4', url: `${ATLAS}/commit/${HASH}` },
     { text: 'ben@1a2b3c4', url: `https://github.com/ben/atlas/commit/${HASH}` },
+    { text: 'ben/globe#12', url: 'https://github.com/ben/globe/issues/12' },
   ];
   assert.equal(referenceAt('#12', found), found[0]);
   assert.equal(referenceAt('#1', found), undefined);
-  assert.equal(referenceAt('acme/atlas#12', found), undefined);
+  assert.equal(referenceAt('#', found), undefined);
+  assert.equal(referenceAt('ben/globe#12', found), found[3]);
+  assert.equal(referenceAt('ben/globe#1', found), undefined);
   for (const length of [7, 12, 40])
     assert.equal(referenceAt(HASH.slice(0, length), found), found[1]);
   assert.equal(referenceAt(`ben@${HASH}`, found), found[2]);
   assert.equal(referenceAt('1a2b3c4fff', found), undefined, 'another commit');
   assert.equal(referenceAt('1234567', found), undefined);
+});
+
+// GitHub shows #12 for acme/atlas#12 in acme/atlas, and 1a2b3c4d5e for ben@1a2b3c4d5e
+test('GitHub may show other words than the text has', () => {
+  const found = [
+    { text: '#12', url: `${ATLAS}/pull/12` },
+    { text: '1a2b3c4d5e', url: `${ATLAS}/commit/1a2b3c4d5e` },
+  ];
+  for (const words of ['#12', 'acme#12', 'acme/atlas#12', 'Acme/Atlas#12'])
+    assert.equal(referenceAt(words, found), found[0]);
+  for (const words of ['acme@1a2b3c4d5e', 'acme/atlas@1a2b3c4d5e'])
+    assert.equal(referenceAt(words, found), found[1]);
+  for (const words of ['ben#12', 'acme/globe#12', 'acme/atlas#1', 'ben@1a2b3c4d5e'])
+    assert.equal(referenceAt(words, found), undefined);
 });
 
 test('commits that begin alike are told apart', () => {

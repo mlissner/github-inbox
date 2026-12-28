@@ -47,7 +47,7 @@ Opening it takes no request to GitHub. The timeline has to be read from its star
 
 ### Links to issues and commits
 
-`#12` or `1a2b3c4` in a comment becomes a link, as on GitHub. The text alone doesn't say whether it should: "we're #1" has no issue in it, and `1234567` may be a number or a commit. Only GitHub knows what exists and what you may see.
+`#12` or `1a2b3c4` in a comment becomes a link, as on GitHub. The text alone doesn't say whether it should: `#12` may not exist, and `1234567` may be a number or a commit. Only GitHub knows what exists and what you may see.
 
 Finding out takes no extra request. The app asks for texts with GitHub's own HTML beside them (the `full` media type). `references.py` takes from that HTML the links that GitHub made by itself, and drops the rest. The page still renders the Markdown and cleans it, then links the words and shortens the addresses that are among these references. So GitHub's HTML never reaches the page, and nothing is linked that GitHub doesn't link.
 
