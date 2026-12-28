@@ -1,0 +1,125 @@
+/**
+ * The shapes the page works with. Only types here: nothing runs.
+ *
+ * The first part is what the server sends. model.py is the authority on it, and
+ * explains the fields. Times are ISO 8601 text in UTC, and '' means "not set".
+ *
+ * @typedef {object} CodeComment A comment on a line of code.
+ * @property {string} path
+ * @property {number | null} line
+ * @property {string} text In Markdown, like every text here.
+ * @property {string} url
+ * @property {string} diff The lines it is about.
+ *
+ * @typedef {object} ThreadEvent Something that happened in a thread.
+ * @property {string} kind The key of a rule in rules.js.
+ * @property {string} actor A login, or the plain name of a commit's author.
+ * @property {string} at
+ * @property {string} text
+ * @property {string} url
+ * @property {boolean} bot
+ * @property {boolean} mentions_me
+ * @property {string} team
+ * @property {boolean} team_review
+ * @property {CodeComment[]} code_comments
+ * @property {number} code_comment_count
+ * @property {number} commit_count
+ * @property {boolean} context Older, and never a reason to notify.
+ *
+ * @typedef {object} Pull
+ * @property {boolean} review_requested From you, and still open.
+ * @property {string[]} reviewers
+ * @property {boolean} conflicts
+ * @property {number} additions
+ * @property {number} deletions
+ * @property {number} files
+ * @property {{state: 'passing' | 'failing' | 'running', failed: string[]} | null} checks
+ *
+ * @typedef {object} Item A thread as GitHub has it. model.py calls it Thread.
+ * @property {string} id
+ * @property {string} version What an action names to say what was on screen.
+ * @property {boolean} loading The details are on their way.
+ * @property {string} repo As owner/name.
+ * @property {number | null} number
+ * @property {'issue' | 'pull' | 'run' | 'release' | 'other'} kind
+ * @property {string} subject GitHub's own word for the kind.
+ * @property {string} title
+ * @property {string} url
+ * @property {string} state open, draft, merged, closed, not planned, failed or ''.
+ * @property {string} author
+ * @property {string} description
+ * @property {string} created_at
+ * @property {string} updated_at
+ * @property {string} my_last_action_at
+ * @property {string[]} relations How you are connected to it.
+ * @property {string[]} labels
+ * @property {string[]} assignees
+ * @property {number} comment_count
+ * @property {ThreadEvent[]} events Oldest first.
+ * @property {number} omitted_events
+ * @property {Pull | null} pull
+ *
+ * @typedef {object} Mark What you did with a thread. model.py calls it State.
+ * @property {string} done_until Done, up to and including events at this time.
+ * @property {string} read_until
+ * @property {string} snoozed_until
+ * @property {string} snoozed_at
+ * @property {string} returned_at Back from a snooze, or moved back by hand.
+ * @property {string} unsubscribed_at
+ * @property {boolean} keep_unread
+ *
+ * @typedef {Record<string, string>} Levels A level for some of the kinds of activity.
+ * @typedef {{defaults: Levels, repos: Record<string, Levels>}} Rules
+ *
+ * @typedef {object} Status
+ * @property {string} login Yours.
+ * @property {string} synced_at
+ * @property {boolean} syncing
+ * @property {number} loading How many threads are waiting for details.
+ * @property {string} warning
+ * @property {string[]} repos
+ *
+ * @typedef {{sidebar?: number, details?: number}} Layout Widths of the columns.
+ *
+ * @typedef {object} Update The server's answer: everything, or what changed since a version.
+ * @property {number} version
+ * @property {boolean} full
+ * @property {Item[]} threads
+ * @property {string[]} removed
+ * @property {Record<string, Mark>} states
+ * @property {Rules} rules
+ * @property {Layout} layout
+ * @property {Record<string, string>} avatars
+ * @property {Status} status
+ *
+ * @typedef {{undo: number, states: Record<string, Mark>}} Acted The answer to an action.
+ *
+ * What follows is the page's own.
+ *
+ * @typedef {{event: ThreadEvent, kind: string | null}} Hit An event and the rule that let it in.
+ *
+ * @typedef {object} Lead The one event that best explains why a thread is here.
+ * @property {string | null} kind
+ * @property {ThreadEvent | null} event
+ * @property {string} who
+ * @property {string} text What they did, to follow their name.
+ * @property {string} quote
+ *
+ * @typedef {'inbox' | 'snoozed' | 'done' | 'unsub' | 'filtered'} Box
+ * @typedef {'needs' | 'yours' | 'watching'} Tab
+ *
+ * @typedef {object} Thread An item with everything the page decided about it.
+ * @property {Item} item
+ * @property {Mark} mark
+ * @property {Box} box
+ * @property {Tab} tab
+ * @property {Hit[]} shown The events that put it in its box.
+ * @property {Lead} lead
+ * @property {string} at The time to show and sort by.
+ * @property {boolean} unread
+ * @property {boolean} waiting Your review is still asked for.
+ * @property {boolean} back It returned: its snooze ended, or you moved it.
+ * @property {boolean} early Something aimed at you ended its snooze.
+ */
+
+export {};

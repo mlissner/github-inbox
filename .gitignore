@@ -12,3 +12,4 @@ dist/
 
 # Tools for the page
 node_modules/
+test-results/

@@ -39,13 +39,16 @@ TYPES = {
 POLICY = [
     "default-src 'none'",
     "script-src 'self'",
-    "style-src 'self' 'unsafe-inline'",
+    "style-src 'self'",
     "font-src 'self'",
     "connect-src 'self'",
     "img-src 'self' https://avatars.githubusercontent.com",
     "base-uri 'none'",
     "form-action 'none'",
     "frame-ancestors 'none'",
+    # text can become HTML only by way of DOMPurify
+    "require-trusted-types-for 'script'",
+    "trusted-types dompurify",
 ]
 HEADERS = {
     "Content-Security-Policy": "; ".join(POLICY),
