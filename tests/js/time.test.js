@@ -22,6 +22,7 @@ test('the presets, from a Thursday just after midnight', () => {
     'In three days': '2026-12-27',
     'In seven days': '2026-12-31',
     'Next week': '2026-12-28',
+    'In two weeks': '2027-01-07',
     'In one month': '2027-01-24',
   });
 });

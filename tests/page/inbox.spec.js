@@ -199,6 +199,7 @@ test.describe('acting', () => {
       ['In three days', 'Sun, Dec 27'],
       ['In seven days', 'Thu, Dec 31'],
       ['Next week', 'Mon, Dec 28'],
+      ['In two weeks', 'Thu, Jan 7'],
       ['In one month', 'Sun, Jan 24'],
     ]) {
       await expect(menu.getByRole('button', { name: label })).toContainText(time);
