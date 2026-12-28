@@ -156,6 +156,27 @@
  * @property {boolean} waiting Your review is still asked for.
  * @property {boolean} back It returned: its snooze ended, or you moved it.
  * @property {boolean} early Something aimed at you ended its snooze.
+ *
+ * @typedef {'opened' | 'step' | 'next'} Way How a thread came to be open: you picked it, you
+ *   stepped to it with a key or Undo, or it was next when the one before it left.
+ *
+ * @typedef {{row: number, offset: number}} Spot The first row in sight, and where its top was;
+ *   or row -1 and how far the list was scrolled.
+ *
+ * @typedef {object} Seen How a place looked when you left it.
+ * @property {Spot} list How far the list was scrolled.
+ * @property {number} thread The same for the open thread, in pixels.
+ * @property {string} focus The data-focus name of what had the focus, or ''.
+ * @property {number} limit How many rows the list showed.
+ * @property {string} readBefore
+ * @property {string[]} checked
+ *
+ * @typedef {object} Entry A step in the browser's history.
+ * @property {import('./places.js').Place} place
+ * @property {number} at Its position, to tell how far one is from another.
+ * @property {number | null} home For a thread, the position of the list it was opened from.
+ * @property {boolean} passing You came by, and didn't pick this thread.
+ * @property {Seen | null} seen
  */
 
 export {};

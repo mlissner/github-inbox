@@ -90,6 +90,11 @@ export class App {
     return (await this.#ask({})).asked_for_people;
   }
 
+  /** What the terminal gives when you start the app again. @returns {Promise<string>} */
+  async newLink() {
+    return (await this.#ask({})).address;
+  }
+
   /** @returns {Promise<Saved>} */
   saved() {
     return this.#ask({});

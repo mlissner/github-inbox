@@ -11,14 +11,14 @@
   <script type="module" src="js/main.js"></script>
 </head>
 <body>
-  <a class="skip" href="#main">Skip to the list</a>
+  <a id="skip" class="skip" href="#main">Skip to the list</a>
   <div id="app">
     <header>
       <button id="menu" type="button" class="icon" aria-label="Folders and repositories" aria-controls="nav" aria-expanded="false"></button>
       <h1>GitHub inbox</h1>
       <label class="search">
         <span class="sr">Search notifications</span>
-        <input id="q" type="search" placeholder="Search titles, people, comments" autocomplete="off">
+        <input id="q" data-focus="search" type="search" placeholder="Search titles, people, comments" autocomplete="off">
       </label>
       <div class="sync">
         <span id="fresh">Loading</span>

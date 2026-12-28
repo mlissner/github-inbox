@@ -55,7 +55,7 @@ function send(how) {
   const order = ids();
   let left = false;
   sendReply(id, how, () => {
-    if (left && ids().includes(id)) openThread(id);
+    if (left && ids().includes(id)) openThread(id, 'step');
   });
   left = how !== '' && order.includes(id) && !ids().includes(id);
   if (left) {

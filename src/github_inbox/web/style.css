@@ -433,6 +433,10 @@ input[type="checkbox"] {
   content-visibility: auto;
   contain-intrinsic-size: auto 92px;
 }
+/* history.js needs the real height of every row for a moment */
+.measured .row {
+  content-visibility: visible;
+}
 .row:hover {
   background: #232126;
 }

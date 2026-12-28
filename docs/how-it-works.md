@@ -174,4 +174,18 @@ The reloader's own code stays as it was until you start the app again, so keep i
 
 The page asks the server for everything that changed since the version it has. The server holds that request until something does, so updates appear without polling. If the app restarts, the page notices and loads everything again.
 
+### Back and forward
+
+Sections, folders, repositories, searches, rules and open threads are steps in the browser's history. After each drawing, `history.js` compares what is on the screen with the entry the browser is at, and `places.js` decides what the difference means:
+
+- **Going somewhere is a step**: another list, or a thread that you pick.
+- **Passing by isn't.** Running through the list with <kbd>j</kbd> and <kbd>k</kbd> is one step, and so is typing a search. When a thread leaves and the next one opens by itself, that one takes its place in the history. Undo puts it back.
+- **Closing a thread goes back** to the list it was opened from, so opening and closing threads leaves nothing behind. Forward opens it again.
+
+Going back brings a place back as you left it: how far it was scrolled, and what had the focus. A list that stayed in sight beside the thread isn't moved. A thread that is done or snoozed by now still opens, with the button that brings it back. One that the app no longer has gives its list, and a message.
+
+The address is always `/`, and the browser gets only a number for each entry. What a number means is in `sessionStorage`, which belongs to one tab. An address such as `/#owner/repo` would put the names of private repositories in the browser's history, which many browsers sync to other devices. The price is that a thread has no address to bookmark. The link with the ticket is replaced before anything else happens, so Back never returns to it.
+
+Loading the page again, by hand or after a pull, uses the same entries. Opening the app with a new link starts afresh.
+
 [The page's own README](../src/github_inbox/web/README.md) describes its code.
