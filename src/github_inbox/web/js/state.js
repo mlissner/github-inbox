@@ -19,6 +19,7 @@ export const state = {
     syncing: false,
     loading: 0,
     warning: '',
+    notice: '',
     repos: [],
   },
   /** @type {Map<string, Item>} */

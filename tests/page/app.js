@@ -18,8 +18,9 @@ const PYTHON =
  * @typedef {Update & {sync_asked: boolean, sent: [method: string, body: object][]}} Saved What
  *   the server has, and what it sent to GitHub.
  *
- * `send` sends the replies that wait, and `refuse` has methods that GitHub then refuses.
- * @typedef {{threads?: Item[], removed?: string[], warning?: string, send?: boolean, refuse?: string[]}} News
+ * `send` sends the replies that wait, `refuse` has methods that GitHub then refuses, and
+ * `build` makes the page out of date.
+ * @typedef {{threads?: Item[], removed?: string[], warning?: string, notice?: string, build?: string, send?: boolean, refuse?: string[]}} News
  *
  * What you did before, as model.py's SavedState keeps it.
  * @typedef {{read_at?: string, snoozed_until?: string, snoozed_at?: string, unsubscribed_at?: string}} Did

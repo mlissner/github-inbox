@@ -14,13 +14,15 @@ uv run pre-commit install
 uv run github-inbox
 ```
 
-Node is only for checking and testing the page, which is plain JavaScript with no build step: edit a file and reload. People who install the app need only uv. Python packages are welcome where they make the app clearly better or simpler.
+Node is only for checking and testing the page, which is plain JavaScript with no build step: edit a file, start the app again and reload. People who install the app need only uv. Python packages are welcome where they make the app clearly better or simpler.
 
 To keep your own inbox out of the way while you work, use another data folder and port:
 
 ```
 GITHUB_INBOX_DATA=/tmp/inbox-dev uv run github-inbox --port 8500
 ```
+
+The app restarts by itself when another commit is checked out, but not when you edit a file. After an edit to the Python, stop it and start it again.
 
 This still uses your real GitHub login, so everything you do there is real too, comments included.
 

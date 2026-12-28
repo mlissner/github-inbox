@@ -1,6 +1,6 @@
 // How the page signs in and sends its key.
 import assert from 'node:assert/strict';
-import { afterEach, test } from 'node:test';
+import { afterEach, mock, test } from 'node:test';
 
 const KEY = 'github-inbox-key';
 const API = '../../src/github_inbox/web/js/api.js';
@@ -44,6 +44,7 @@ async function open(hash, { stored, answers = {} } = {}) {
 const { fetch } = globalThis;
 afterEach(() => {
   globalThis.fetch = fetch;
+  mock.timers.reset();
 });
 
 test('a ticket is traded for a key before anything else, and leaves the address', async () => {
@@ -81,8 +82,38 @@ test('an old tab picks up the key of a new one', async () => {
 
 test('errors say whether the page is signed out', async () => {
   const page = await open('', {
-    answers: { '/api/sync': [403, {}], '/api/refresh': [503, {}] },
+    answers: { '/api/sync': [403, {}], '/api/refresh': [500, {}] },
   });
   await assert.rejects(page.post('sync'), { signedOut: true });
   await assert.rejects(page.post('refresh'), { signedOut: false });
+});
+
+test('a request waits for an app that is restarting', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  /** @type {Record<string, [number, object]>} */
+  const answers = { '/api/sync': [503, {}] };
+  const page = await open('', { answers });
+  let answered = false;
+  const answer = page.post('sync').then((result) => {
+    answered = true;
+    return result;
+  });
+  const settle = () => new Promise((done) => setImmediate(done));
+  await settle();
+  mock.timers.tick(250);
+  await settle();
+  assert.equal(page.asked.length, 2);
+  assert.equal(answered, false);
+  answers['/api/sync'] = [200, { ok: true }];
+  mock.timers.tick(250);
+  assert.deepEqual(await answer, { ok: true });
+});
+
+test('a request does not wait for ever', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const page = await open('', { answers: { '/api/sync': [503, {}] } });
+  const refused = assert.rejects(page.post('sync'), { signedOut: false });
+  await new Promise((done) => setImmediate(done));
+  mock.timers.tick(31e3);
+  await refused;
 });

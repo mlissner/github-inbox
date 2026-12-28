@@ -6,17 +6,18 @@ another site's page. The page's own files are public code, so anyone on this com
 may load them. Everything under /api/, except signing in, needs the key from access.py.
 """
 
+import hashlib
 import json
 import os
 import re
 import socket
 import sys
+import threading
 import traceback
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from importlib.resources.abc import Traversable
-from socketserver import TCPServer
 from typing import Any, override
 from urllib.parse import SplitResult, parse_qs, urlsplit
 
@@ -26,6 +27,8 @@ from .engine import Engine
 HOST = "127.0.0.1"
 MAX_BODY = 2_000_000  # bytes
 LONG_POLL = 25  # seconds a request for changes waits for one
+QUEUE = 64  # connections that may wait while the app restarts itself
+FINISH = 2  # seconds that stopping waits for answers under way
 IDLE = 60  # seconds before a silent connection is closed
 JSON = "application/json"
 TYPES = {
@@ -81,6 +84,19 @@ def load_pages(folder: Traversable, path: str = "/") -> dict[str, Page]:
     return pages
 
 
+def mark_build(pages: dict[str, Page]) -> str:
+    """Name this version of the page, and write the name into it.
+
+    A page that is open while the app restarts sees by this that it is out of date.
+    """
+    build = hashlib.sha256(repr(sorted(pages.items())).encode()).hexdigest()[:16]
+    for path in ("/", "/index.html"):
+        body, kind = pages[path]
+        blank = b'name="build" content="'
+        pages[path] = body.replace(blank, blank + build.encode()), kind
+    return build
+
+
 def _json(data: object) -> bytes:
     return json.dumps(data).encode()
 
@@ -103,6 +119,15 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: object) -> None:
         pass
 
+    # A new connection counts as a request under way until it is answered or closed.
+    counted = True
+
+    @override
+    def finish(self) -> None:
+        if self.counted:
+            self.app.count(-1)
+        super().finish()
+
     def do_GET(self) -> None:
         self.answer(self.get)
 
@@ -110,6 +135,14 @@ class Handler(BaseHTTPRequestHandler):
         self.answer(self.post)
 
     def answer(self, route: Callable[[SplitResult], Page]) -> None:
+        if not self.counted:
+            self.counted = True
+            self.app.count(1)
+        self.reply(route)
+        self.counted = False
+        self.app.count(-1)
+
+    def reply(self, route: Callable[[SplitResult], Page]) -> None:
         self.unread = any(
             name in self.headers for name in ("Content-Length", "Transfer-Encoding")
         )
@@ -165,7 +198,8 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/state":
                 since = parse_qs(url.query).get("since", [""])[0]
                 known = int(since) if re.fullmatch(r"[0-9]{1,18}", since) else 0
-                return _json(self.app.engine.view(known, wait=LONG_POLL)), JSON
+                view = self.app.engine.view(known, wait=LONG_POLL)
+                return _json({**view, "build": self.app.build}), JSON
         elif page := self.app.pages.get(url.path):
             return page
         raise Refused(404, "There is nothing here.")
@@ -225,24 +259,41 @@ class Handler(BaseHTTPRequestHandler):
         return body
 
 
+def listen(port: int) -> socket.socket:
+    """Take the port, for a Server to answer on. 0 takes a free one."""
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        if exclusive := getattr(socket, "SO_EXCLUSIVEADDRUSE", None):
+            # Windows: no other program can take over the port.
+            listener.setsockopt(socket.SOL_SOCKET, exclusive, 1)
+        else:
+            # Lets the app start again at once.
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind((HOST, port))
+        listener.listen(QUEUE)
+    except OSError:
+        listener.close()
+        raise
+    return listener
+
+
+def web_files() -> dict[str, Page]:
+    return load_pages(files("github_inbox") / "web")
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads = True
-    # Lets the app restart at once. On Windows it would let two programs share the port.
-    allow_reuse_address = os.name == "posix"
 
-    def __init__(self, engine: Engine, access: Access, port: int) -> None:
+    def __init__(self, engine: Engine, access: Access, listener: socket.socket) -> None:
         self.engine, self.access, self.closing = engine, access, False
-        self.pages = load_pages(files("github_inbox") / "web")
-        super().__init__((HOST, port), Handler)
-
-    @override
-    def server_bind(self) -> None:
-        # Windows: no other program can take over the port.
-        if exclusive := getattr(socket, "SO_EXCLUSIVEADDRUSE", None):
-            self.socket.setsockopt(socket.SOL_SOCKET, exclusive, 1)
-        # Not HTTPServer's, which looks up this computer's name and can take seconds.
-        TCPServer.server_bind(self)
-        self.server_name, self.server_port = HOST, self.socket.getsockname()[1]
+        self.pages = web_files()
+        self.build = mark_build(self.pages)
+        super().__init__((HOST, 0), Handler, bind_and_activate=False)
+        self._under_way = 0
+        self._counting = threading.Condition()
+        self.socket.close()  # it made one of its own
+        self.socket = listener
+        self.server_name, self.server_port = HOST, listener.getsockname()[1]
         self.hosts = {f"{HOST}:{self.server_port}"}
         self.origin = f"http://{HOST}:{self.server_port}"
         if self.server_port == 80:  # browsers leave it out
@@ -255,6 +306,21 @@ class Server(ThreadingHTTPServer):
         if not isinstance(sys.exception(), ConnectionError | TimeoutError):
             super().handle_error(request, client_address)
 
+    def count(self, more: int) -> None:
+        with self._counting:
+            self._under_way += more
+            self._counting.notify_all()
+
+    @override
+    def process_request(self, request: Any, client_address: Any) -> None:
+        self.count(1)
+        super().process_request(request, client_address)
+
+    def finish_answers(self) -> None:
+        """Wait a moment for the requests that are under way, after stop()."""
+        with self._counting:
+            self._counting.wait_for(lambda: self._under_way <= 0, FINISH)
+
     def stop(self) -> None:
         """Take no more requests, not even on open connections.
 
@@ -265,4 +331,5 @@ class Server(ThreadingHTTPServer):
 
 
 def make_server(engine: Engine, access: Access, port: int) -> Server:
-    return Server(engine, access, port)
+    """A server on a port of its own."""
+    return Server(engine, access, listen(port))

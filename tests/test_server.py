@@ -71,6 +71,14 @@ class AccessTest(unittest.TestCase):
         self.assertIsNone(after.redeem(ticket))
         self.assertFalse(after.allows(f"Bearer {key}"))
 
+    def test_only_the_key_survives_a_restart_after_a_pull(self) -> None:
+        before = Access("a key")
+        ticket = make_ticket(before.secret)
+        self.assertEqual(before.redeem(ticket), "a key")
+        after = Access("a key")
+        self.assertTrue(after.allows("Bearer a key"))
+        self.assertIsNone(after.redeem(ticket), "it was used already")
+
 
 class ServerTest(unittest.TestCase):
     @classmethod
@@ -396,6 +404,18 @@ class ServerTest(unittest.TestCase):
         c.request("GET", "/api/state", headers=self.page)
         r = c.getresponse()
         self.assertEqual((r.status, r.headers["Connection"]), (503, "close"))
+
+    def test_stopping_waits_for_answers_under_way(self) -> None:
+        with socket.create_connection(("127.0.0.1", self.port), timeout=10) as c:
+            c.sendall(b"GET / HTTP/1.1\r\n")
+            time.sleep(0.2)
+            self.server.stop()
+            waiting = threading.Thread(target=self.server.finish_answers)
+            waiting.start()
+            c.sendall(f"Host: 127.0.0.1:{self.port}\r\n\r\n".encode())
+            self.assertIn(b" 503 ", c.recv(100))
+            waiting.join(1)
+            self.assertFalse(waiting.is_alive())
 
     def test_two_servers_cannot_share_a_port(self) -> None:
         with self.assertRaises(OSError):

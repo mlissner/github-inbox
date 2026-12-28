@@ -1,52 +1,19 @@
-"""Starts the app and opens it in the browser."""
+"""Starts the app, or opens the copy that is already running."""
 
 import argparse
-import contextlib
 import io
-import shutil
-import signal
-import sqlite3
 import sys
-import threading
 import time
-import webbrowser
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from importlib import metadata
-from pathlib import Path
 
-from .access import TICKET_LIFE, Access, make_ticket
-from .engine import Engine
-from .github import GitHub, find_token
+from .access import make_key
+from .app import SENDING, App, Problem, say, show, stop_signals
+from .checkout import find_checkout
 from .instance import Instance
-from .server import HOST, Server, make_server
-from .store import Store, data_dir
-
-NO_GH = """\
-GitHub inbox uses the login of GitHub's command line tool, which isn't installed.
-
-  1. Install it from https://cli.github.com
-  2. Run: gh auth login
-  3. Start github-inbox again
-"""
-SIGNED_OUT = """\
-GitHub's command line tool is installed, but it isn't signed in.
-
-  1. Run: gh auth login
-  2. Start github-inbox again
-"""
-OR_TOKEN = """
-Or set GITHUB_INBOX_TOKEN to a classic personal access token with the "repo" scope."""
-
-
-class Problem(Exception):
-    """Something the person can fix. The message says how."""
-
-
-def say(text: str) -> None:
-    # Once the terminal is closed this fails, which must not stop the last changes from
-    # being sent.
-    with contextlib.suppress(OSError):
-        print(text, flush=True)
+from .reloader import Reloader
+from .server import listen
+from .store import data_dir
 
 
 def port_number(text: str) -> int:
@@ -78,117 +45,50 @@ def parse(argv: Sequence[str] | None) -> argparse.Namespace:
         help="print a link and don't open the browser",
     )
     args.add_argument(
+        "--no-reload",
+        action="store_true",
+        help="don't restart after a git pull, when running from a git clone",
+    )
+    args.add_argument(
         "--version", action="version", version=f"github-inbox {version()}"
     )
     return args.parse_args(argv)
 
 
-def show(port: int, secret: str, browser: bool) -> None:
-    """Open the app, or print a link to it."""
-    address = f"http://{HOST}:{port}/"
-    # Browsers never send what follows the # to a server.
-    link = f"{address}#ticket={make_ticket(secret)}"
-    if browser:
-        with contextlib.suppress(webbrowser.Error):
-            if webbrowser.open(link):
-                return say(f"GitHub inbox is open in your browser, at {address}")
-        say("No browser could be opened.")
-    say(
-        f"Open GitHub inbox with this link:\n\n  {link}\n\n"
-        f"It works once, within {TICKET_LIFE // 60} minutes. "
-        "Run github-inbox again for another."
-    )
-
-
-def build(
-    folder: Path, access: Access, args: argparse.Namespace
-) -> tuple[Engine, Server]:
-    """The engine and its server, ready to run."""
-    token = find_token()
-    if not token:
-        raise Problem((SIGNED_OUT if shutil.which("gh") else NO_GH) + OR_TOKEN)
-    database = folder / "inbox.db"
-    with contextlib.ExitStack() as undo:
-        try:
-            store = Store(database)
-            undo.callback(store.close)
-            engine = Engine(GitHub(token), store)
-        except sqlite3.Error as e:
-            raise Problem(
-                f"The inbox's data in {database} can't be opened: {e}."
-            ) from e
-        try:
-            server = undo.enter_context(make_server(engine, access, args.port))
-        except OSError as e:
-            raise Problem(
-                f"Port {args.port} can't be used: {e.strerror}. "
-                "Choose another with --port."
-            ) from e
-        undo.pop_all()  # all is well: leave them open
-    return engine, server
-
-
-def stop_signals() -> tuple[list[int], Callable[[], None]]:
-    """A list that fills when asked to stop, and what makes the next request final.
-
-    It isn't an Event, because a signal handler interrupts the main thread wherever that
-    is. If that were inside Event.wait, Event.set would wait forever for its lock.
-    """
-    asked: list[int] = []
-    caught: list[int] = []
-    # Closing the terminal sends SIGHUP. SIGBREAK is Ctrl+Break on Windows.
-    for name in ("SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"):
-        number = getattr(signal, name, None)
-        # nohup has SIGHUP ignored, and so has a script SIGINT in the background.
-        if number is not None and signal.getsignal(number) != signal.SIG_IGN:
-            signal.signal(number, lambda number, _: asked.append(number))
-            caught.append(number)
-
-    def let_go() -> None:
-        for number in caught:
-            signal.signal(number, signal.SIG_DFL)
-
-    return asked, let_go
-
-
-def run(folder: Path, instance: Instance, args: argparse.Namespace) -> None:
-    access = Access()
-    engine, server = build(folder, access, args)
-    asked, let_go = stop_signals()
-    # In a thread, because some browsers don't return until they are closed.
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    engine.run()
-    instance.announce(server.server_port, access.secret)
-    show(server.server_port, access.secret, not args.no_browser)
-    say("Press Ctrl+C to stop.")
-    while not asked:
-        time.sleep(0.2)
-    let_go()
-    instance.withdraw()
-    server.stop()
-    say(
-        "\nSending your last changes to GitHub. "
-        "Press Ctrl+C again to leave without waiting."
-    )
+def run(instance: Instance, args: argparse.Namespace) -> int:
+    """Run the app until it is asked to stop. The exit status."""
     try:
-        engine.stop()
-    except Exception as e:
-        say(f"Some changes were not sent, and will be next time: {e}")
-    for problem in engine.replies.problems():
-        say(problem)
-    server.server_close()
+        listener = listen(args.port)
+    except OSError as e:
+        raise Problem(
+            f"Port {args.port} can't be used: {e.strerror}. Choose another with --port."
+        ) from e
+    with listener:
+        checkout = None if args.no_reload else find_checkout()
+        if checkout:
+            return Reloader(checkout, listener, make_key(), not args.no_browser).run()
+        app = App(data_dir(), instance, listener)
+        asked, let_go = stop_signals()
+        app.run()
+        app.show(not args.no_browser)
+        say("Press Ctrl+C to stop.")
+        while not asked:
+            time.sleep(0.2)
+        let_go()
+        say(SENDING)
+        app.stop()
+    return 0
 
 
-def start(args: argparse.Namespace) -> None:
+def start(args: argparse.Namespace) -> int:
     try:
-        folder = data_dir()
-        instance = Instance(folder)
+        instance = Instance(data_dir())
         first = instance.claim()
     except OSError as e:
         raise Problem(f"The folder for the inbox's data can't be used: {e}") from None
     if first:
         try:
-            return run(folder, instance, args)
+            return run(instance, args)
         finally:
             instance.withdraw()
             instance.release()
@@ -198,14 +98,19 @@ def start(args: argparse.Namespace) -> None:
     say("GitHub inbox is already running.")
     port, secret = found
     show(port, secret, not args.no_browser)
+    return 0
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    plain_errors()
+    try:
+        sys.exit(start(parse(argv)))
+    except Problem as e:
+        sys.exit(str(e))
+
+
+def plain_errors() -> None:
     for stream in (sys.stdout, sys.stderr):
         if isinstance(stream, io.TextIOWrapper):
             # Older Windows terminals can't print every character.
             stream.reconfigure(errors="replace")
-    try:
-        start(parse(argv))
-    except Problem as e:
-        sys.exit(str(e))

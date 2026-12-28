@@ -95,34 +95,41 @@ const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 /**
  * Asks for changes for as long as the page is open.
  *
- * @param {(layout: Layout) => void} onFirst Gets the saved column widths.
+ * @param {(layout: Layout) => void} onFirst Runs before the first drawing, with the saved
+ *   column widths.
+ * @param {(build: string) => void} onNews Gets the version of the page that the server has.
  */
-export async function listen(onFirst) {
+export async function listen(onFirst, onNews) {
   for (;;) {
     waiting = new AbortController();
     try {
       const update = await changesSince(version, waiting.signal);
       await released();
       if (waiting.signal.aborted) continue;
-      if (!state.ready) onFirst(update.layout);
+      const first = !state.ready;
       version = update.version;
       const changed = takeIn(update, {
         marks: new Set(unsentMarks.keys()),
         rules: unsentRules > 0,
         reply: (id) => keepsReply(id, update),
       });
+      if (first) onFirst(update.layout);
       if (changed.list) redraw({ details: changed.details });
       else drawStatus();
+      onNews(update.build);
       // details arrive in quick succession: draw them in batches
       await pause(update.status.loading ? 800 : 100);
     } catch (error) {
       if (waiting.signal.aborted) continue;
-      if (!(error instanceof RequestError || error instanceof TypeError))
+      const silent = error instanceof DOMException && error.name === 'TimeoutError';
+      if (!(error instanceof RequestError || error instanceof TypeError || silent))
         console.error(error);
       const signedOut = error instanceof RequestError && error.signedOut;
       state.trouble = signedOut
         ? 'This page isn’t signed in. Run “github-inbox” in your terminal, which opens it signed in.'
-        : 'GitHub inbox has stopped. Start it again from your terminal with “github-inbox”, and this page will reconnect.';
+        : silent
+          ? 'GitHub inbox doesn’t answer. Your terminal may say why.'
+          : 'GitHub inbox has stopped. Start it again from your terminal with “github-inbox”, and this page will reconnect.';
       drawStatus();
       await pause(3000);
     }
@@ -149,6 +156,9 @@ addEventListener(
 );
 for (const type of ['pointerup', 'pointercancel', 'blur'])
   addEventListener(type, release, true);
+
+/** Whether a mouse button or finger is down. */
+export const pressing = () => pressed;
 
 /** @returns {Promise<void>} */
 const released = () =>

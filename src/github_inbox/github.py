@@ -13,6 +13,7 @@ from typing import Any, override
 from urllib.parse import urlsplit
 
 from .model import Notification, iso, utc_now
+from .programs import find_program
 
 API = os.environ.get("GITHUB_INBOX_API", "https://api.github.com")
 ATTEMPTS = 3
@@ -61,7 +62,7 @@ def find_token() -> str | None:
     """GITHUB_INBOX_TOKEN if it is set, otherwise the login of the `gh` tool."""
     if token := os.environ.get("GITHUB_INBOX_TOKEN", "").strip():
         return token
-    gh = _find_gh()
+    gh = find_program("gh")
     if not gh:
         return None
     # Without the host, gh could answer with the token of an enterprise server.
@@ -71,16 +72,6 @@ def find_token() -> str | None:
     except (OSError, subprocess.TimeoutExpired):
         return None
     return result.stdout.strip() or None
-
-
-def _find_gh() -> str | None:
-    """The full path of `gh`. Windows would otherwise try the current folder first."""
-    name = "gh.exe" if os.name == "nt" else "gh"
-    for folder in os.environ.get("PATH", "").split(os.pathsep):
-        path = os.path.join(folder, name)
-        if os.path.isabs(folder) and os.path.isfile(path) and os.access(path, os.X_OK):
-            return path
-    return None
 
 
 def _check_api(address: str) -> None:
