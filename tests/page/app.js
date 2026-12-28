@@ -74,6 +74,22 @@ export class App {
     return this.#ask(news);
   }
 
+  /**
+   * Who can be mentioned on GitHub.
+   *
+   * @param {Record<string, string>} people Names by login.
+   * @param {Record<string, Record<string, string>>} teams Names by slug, by the path to
+   *   ask for them.
+   */
+  async allowMentions(people, teams) {
+    await this.#ask({ people, teams });
+  }
+
+  /** How often GitHub was asked who can be mentioned. @returns {Promise<number>} */
+  async askedForPeople() {
+    return (await this.#ask({})).asked_for_people;
+  }
+
   /** @returns {Promise<Saved>} */
   saved() {
     return this.#ask({});

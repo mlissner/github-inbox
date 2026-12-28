@@ -110,6 +110,8 @@ def main() -> None:
         answer({"address": f"{server.origin}/#ticket={make_ticket(access.secret)}"})
         for line in sys.stdin:
             news: Line = json.loads(line)
+            fake.people = news.get("people", fake.people)
+            fake.teams = news.get("teams", fake.teams)
             if "build" in news:  # as after a git pull
                 pages = web_files()
                 newer = b"/* newer */" + pages["/style.css"][0]
@@ -119,7 +121,14 @@ def main() -> None:
                 engine.inbox.touch()
             arrive(engine, fake, news)
             sent = [[method, body] for method, _, body in fake.writes]
-            answer({**engine.view(), "sync_asked": engine._sync_asked, "sent": sent})
+            answer(
+                {
+                    **engine.view(),
+                    "sync_asked": engine._sync_asked,
+                    "sent": sent,
+                    "asked_for_people": fake.asked_for_people,
+                }
+            )
         store.close()
 
 

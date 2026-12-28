@@ -352,7 +352,7 @@ function description(item, isMessage) {
       `Description by ${orYou(item.author)}, ${day(item.created_at)}`,
       long && h('span', { class: 'preview' }, plain(text).slice(0, LONG.characters)),
     ),
-    markdown(text, state.status.login),
+    comment(item, text),
   );
 }
 
@@ -396,13 +396,17 @@ function eventBlock(item, event, isNew = false) {
         !own && Boolean(kind) && adjustRule(item, event),
       ),
       event.kind === 'commits' && event.text && commitList(event.text),
-      speech && markdown(event.text, state.status.login),
-      notes.map(codeNote),
+      speech && comment(item, event.text),
+      notes.map((note) => codeNote(item, note)),
       missing > 0 &&
         h('p', { class: 'note' }, `${count(missing, 'more code comment')} on GitHub`),
     ),
   );
 }
+
+/** @param {Item} item @param {string} text */
+const comment = (item, text) =>
+  markdown(text, state.status.login, item.repo.split('/')[0]);
 
 /** @param {Item} item @param {ThreadEvent} event */
 function adjustRule(item, event) {
@@ -432,8 +436,8 @@ const commitList = (titles) =>
     ),
   );
 
-/** @param {import('./types.js').CodeComment} note */
-function codeNote(note) {
+/** @param {Item} item @param {import('./types.js').CodeComment} note */
+function codeNote(item, note) {
   /** @param {string} line */
   const change = (line) => ({ '+': 'p', '-': 'm' })[line[0]];
   return h(
@@ -452,6 +456,6 @@ function codeNote(note) {
           .split('\n')
           .map((line) => h('span', { class: change(line) }, `${line}\n`)),
       ),
-    markdown(note.text, state.status.login),
+    comment(item, note.text),
   );
 }

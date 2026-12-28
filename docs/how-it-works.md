@@ -15,6 +15,7 @@ GitHub's API
  engine.py   syncs, sends changes and fetches details
      │       sync.py decides what changed on which side
      │       replies.py sends comments, closes and reopens
+     │       people.py finds whom you can mention
      │
  inbox.py    holds the threads, what you did with them, and your rules
      │       store.py saves it all in one SQLite file
@@ -104,6 +105,15 @@ A pull request has these addresses too. A change to this code must keep these ru
 5. **A redirect isn't followed for a change.** Python would repeat the request as a GET, and its answer would look like success.
 
 The page keeps the text box out of its redraws, so news from GitHub doesn't disturb your typing. It sends the draft to the server half a second after you stop typing, and when you leave the page.
+
+### Suggesting whom to mention
+
+Typing `@` lists the people in the thread first, from what the page already has. The others come from `GET /api/people`, which makes the app ask GitHub at the first `@` in a repository. `people.py` then keeps the answer in memory for a day, so a day of writing in one repository takes two or three requests:
+
+- **People** come from GraphQL's `mentionableUsers`. This is the app's only use of GraphQL, because REST has no such list and gives names only one person at a time. GraphQL has a request limit of its own, so it is kept out of the count that background loading goes by. The app reads at most 500 people.
+- **Teams** come from the organization, or for a private repository from the repository, because GitHub notifies only teams that can read it. If the login may not see them, they are left out.
+
+A mention needs nothing special when it is sent: GitHub finds it in the text.
 
 ## Keeping it private
 

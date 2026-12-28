@@ -4,10 +4,13 @@ import { state } from './state.js';
 
 const PICTURES = 'https://avatars.githubusercontent.com/';
 
-/** @param {string} who @param {boolean} [large] */
-export function face(who, large = false) {
+/**
+ * @param {string} who
+ * @param {boolean} [large]
+ * @param {string} [picture] Its address, for someone who may not be in any thread.
+ */
+export function face(who, large = false, picture = state.pictures.get(who)) {
   const className = large ? 'av lg' : 'av';
-  const picture = state.pictures.get(who);
   if (picture?.startsWith(PICTURES)) {
     const src = new URL(picture);
     src.searchParams.set('s', '64');

@@ -24,8 +24,9 @@ const ALLOWED = {
 /**
  * @param {string} source
  * @param {string} me Your login, to highlight where you are mentioned.
+ * @param {string} owner Of the repository. Only its teams can be mentioned there.
  */
-export function markdown(source, me) {
+export function markdown(source, me, owner) {
   const box = h('div', { class: 'md' });
   try {
     const html = marked.parse(source, { async: false, gfm: true, breaks: true });
@@ -34,7 +35,7 @@ export function markdown(source, me) {
     replaceImages(content);
     disableInputs(content);
     fixLinks(content);
-    if (me) highlight(content, me);
+    showMentions(content, me, owner);
     box.append(content);
   } catch (error) {
     console.error('Showing a comment as plain text', error);
@@ -81,10 +82,14 @@ function fixLinks(content) {
   }
 }
 
-/** @param {DocumentFragment} content @param {string} me */
-function highlight(content, me) {
-  const name = me.replace(/[^\w-]/g, '');
-  const mention = new RegExp(`(?<![\\w/.-])(@${name})(?![\\w-])`, 'i');
+const MENTION = /(?<![\w/.@-])@([a-z\d][\w-]*)(?:\/([\w-]+))?(?![\w/-])/gi;
+
+/**
+ * Marks where you are mentioned, and links other people and teams as GitHub does.
+ *
+ * @param {DocumentFragment} content @param {string} me @param {string} owner
+ */
+function showMentions(content, me, owner) {
   const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
   /** @type {Text[]} */
   const texts = [];
@@ -93,8 +98,28 @@ function highlight(content, me) {
   }
   for (const text of texts) {
     if (text.parentElement?.closest('a, code')) continue;
-    const parts = text.data.split(mention); // the odd ones are the mentions
-    if (parts.length === 1) continue;
-    text.replaceWith(...parts.map((part, i) => (i % 2 ? h('mark', {}, part) : part)));
+    /** @type {(string | Node)[]} */
+    const parts = [];
+    let from = 0;
+    for (const found of text.data.matchAll(MENTION)) {
+      const shown = mention(found[0], found[1], found[2], me, owner);
+      if (!shown) continue;
+      parts.push(text.data.slice(from, found.index), shown);
+      from = found.index + found[0].length;
+    }
+    if (parts.length) text.replaceWith(...parts, text.data.slice(from));
   }
+}
+
+/**
+ * @param {string} words @param {string} name @param {string | undefined} team
+ * @param {string} me @param {string} owner
+ */
+function mention(words, name, team, me, owner) {
+  /** @param {string} other */
+  const is = (other) => name.toLowerCase() === other.toLowerCase();
+  if (!team && is(me)) return h('mark', {}, words);
+  if (team && !is(owner)) return undefined; // more likely a package, as in @types/node
+  const path = team ? `orgs/${name}/teams/${team}` : name;
+  return link(`https://github.com/${path}`, { class: 'mention' }, words);
 }

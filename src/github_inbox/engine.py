@@ -13,7 +13,7 @@ import traceback
 from dataclasses import replace
 from typing import Any
 
-from . import sync
+from . import people, sync
 from .feed import ACTIVITY_DAYS, ThreadBuilder, outline
 from .github import GitHub, GitHubError, find_token
 from .inbox import Entry, Inbox
@@ -42,11 +42,16 @@ FEW_REQUESTS_LEFT = (
 )
 
 
+class UnknownRepository(Exception):
+    """No thread in the inbox is from it."""
+
+
 class Engine:
     def __init__(self, github: GitHub, store: Store) -> None:
         self.github = github
         self.inbox = Inbox(store)
         self.replies = Replies(github, self.inbox, self._changed_there)
+        self._people = people.People(github)
         self._send_at: dict[str, float] = {}  # thread id: when to send its changes
         self._sync_asked = False
         self._stopping = False
@@ -89,6 +94,12 @@ class Engine:
     def take_back_reply(self, thread_id: str) -> dict[str, Any]:
         undone = self.replies.take_back(thread_id)
         return {**self.inbox.reply(thread_id), "undone": undone}
+
+    def people(self, repo: str) -> people.Suggestions:
+        """Who can be mentioned in one of the inbox's repositories."""
+        if all(entry.thread["repo"] != repo for entry in self.inbox.entries()):
+            raise UnknownRepository(repo)
+        return {"people": self._people.of(repo)}
 
     def set_rules(self, patch: dict[str, Any]) -> None:
         self.inbox.set_rules(patch)
