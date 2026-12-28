@@ -459,17 +459,31 @@ test.describe('columns', () => {
     await expect.poll(width).toBe(before);
   });
 
-  test('a narrow list shows every section, and no row hides under them', async ({
-    app,
-  }) => {
+  test('the sections stay on one line, however narrow the list', async ({ app }) => {
+    const samples = inbox();
+    const threads = samples.flatMap((sample) =>
+      Array.from({ length: 12 }, (_, i) => ({ ...sample, id: `${sample.id}${i}` })),
+    );
+    await app.open({ threads });
+    const sections = app.list.getByRole('group', { name: 'Inbox sections' });
+    await expect(sections).toContainText('60 unread');
+    const height = async () => (await sections.boundingBox())?.height ?? 0;
+    const oneLine = await height();
+    await app.list.locator('.body').first().click();
+    for (const width of [1360, 1100, 830]) {
+      await app.page.setViewportSize({ width, height: 820 });
+      expect(await height(), `at ${width}px`).toBeCloseTo(oneLine, 0);
+      expect(await sections.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      for (const section of await sections.getByRole('button').all())
+        await expect(section).toBeInViewport({ ratio: 1 });
+    }
+  });
+
+  test('no row hides under the bar above the list', async ({ app }) => {
     await app.page.setViewportSize({ width: 900, height: 420 });
     await app.open();
     await app.page.getByRole('button', { name: 'All' }).click();
     await app.opener(LABELS).click();
-    const sections = app.list.getByRole('group', { name: 'Inbox sections' });
-    for (const section of await sections.getByRole('button').all())
-      await expect(section).toBeInViewport({ ratio: 1 });
-    expect(await sections.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
     for (let i = 0; i < 6; i++) await app.page.keyboard.press('j');
     for (let i = 0; i < 6; i++) await app.page.keyboard.press('k');
     const top = await app.page.locator('#top').boundingBox();
