@@ -12,6 +12,7 @@ import { drawList } from './list.js';
 import { drawNav } from './nav.js';
 import { setUpPopover } from './popover.js';
 import { followBuild, returnToPlace } from './renew.js';
+import { offerUndo } from './replies.js';
 import { drawRules } from './rules-page.js';
 import { drawWith, redraw, rejudge, state } from './state.js';
 import { drawStatus, refreshTimes } from './status.js';
@@ -86,4 +87,5 @@ setInterval(() => {
 listen((layout) => {
   useWidths(layout);
   returnToPlace();
+  offerUndo();
 }, followBuild);

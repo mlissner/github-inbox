@@ -67,7 +67,7 @@ In an issue or pull request, the box below the thread lets you:
 - **Comment**, in Markdown. <kbd>r</kbd> goes to the box, and <kbd>Ctrl</kbd> or <kbd>⌘</kbd> with <kbd>Enter</kbd> sends. Type `@` for a list of people and teams to mention, found by username or name.
 - **Close** it, or **Reopen** it. An issue closes as completed or as not planned. If there is text in the box, it is posted first.
 
-These are posted on GitHub under your name, about eight seconds after you ask, so you can still press Undo. What you type is saved as a draft until you send it.
+These are posted on GitHub under your name. The page shows them as done after a second, and a thread that you close leaves the list at once. You can press Undo for five seconds, because GitHub hears about it only after that. Undo brings a closed thread back to its place, and so does a failure, with the reason. What you type is saved as a draft until you send it.
 
 A mention, an assignment or a review request brings back a snoozed or unsubscribed thread early.
 
@@ -96,9 +96,9 @@ The app checks GitHub about once a minute while it runs, and at once when you pr
 | Snooze, mark unread, move back to the inbox | Stays here, because GitHub's API has no way to do these                           |
 | Rules                                       | Stay here. A thread that a rule hides is still in GitHub's own inbox              |
 
-Changes are sent about eight seconds after you make them, so that Undo works. If you undo a change after that, the thread returns to this inbox but stays done on GitHub, which has no way to take it back. A thread is never marked done or read on GitHub if it has activity that this page hasn't shown you yet.
+Changes are sent about five seconds after you make them, so that Undo works. If you undo a change after that, the thread returns to this inbox but stays done on GitHub, which has no way to take it back. A thread is never marked done or read on GitHub if it has activity that this page hasn't shown you yet.
 
-A comment is never posted twice, and never sent by itself after a failure. If it can't be sent, the page says why and keeps your text, so you can send it again. The same goes for closing and reopening. If the app stops within the eight seconds without having sent your comment, for example because the computer lost power, you find it as a draft next time.
+A comment is never posted twice, and never sent by itself after a failure. If it can't be sent, the page says why and keeps your text, so you can send it again. The same goes for closing and reopening. If the app stops within those five seconds without having sent your comment, for example because the computer lost power, you find it as a draft next time.
 
 The inbox covers the last 14 days. Snoozed threads stay until they come back, and threads with a draft until you send or delete it.
 

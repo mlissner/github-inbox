@@ -19,7 +19,7 @@ export const UNMARKED = Object.freeze({
   keep_unread: false,
 });
 
-const NOT_SNOOZED = { snoozed_until: '', snoozed_at: '', returned_at: '' };
+export const NOT_SNOOZED = { snoozed_until: '', snoozed_at: '', returned_at: '' };
 
 /** The time up to which the page has shown a thread. @param {Item} item */
 export const seenUntil = (item) =>

@@ -24,6 +24,12 @@ test('a comment is sent once the time to undo is over', async ({ app }) => {
   await button('Comment').click();
   await expect(app.message).toContainText('Sending your comment');
   await expect(box).not.toBeEditable();
+  // soon it looks done, although it still waits for Undo
+  const mine = app.details.getByRole('article').filter({ hasText: 'It looks' });
+  await expect(mine).toBeInViewport({ timeout: 3000 });
+  await expect(app.message).toContainText('Commented');
+  await expect(box).toHaveValue('');
+  await expect(button('Undo')).toBeVisible();
   await expect
     .poll(async () => (await app.saved()).replies[ONE]?.stage)
     .toBe('waiting');
@@ -31,9 +37,9 @@ test('a comment is sent once the time to undo is over', async ({ app }) => {
 
   const { sent } = await app.arrive({ send: true });
   expect(sent).toEqual([['POST', { body: 'It looks **right** to me.' }]]);
-  await expect(box).toHaveValue('');
+  await expect(button('Undo')).toBeHidden();
   await expect(box).toBeEditable();
-  const mine = app.details.getByRole('article').filter({ hasText: 'It looks' });
+  await expect(mine).toHaveCount(1);
   await expect(mine.locator('strong').filter({ hasText: 'right' })).toBeInViewport();
 });
 
@@ -63,10 +69,17 @@ test('an issue closes for a reason, and reopens', async ({ app }) => {
   await button('Close issue').click();
   await menu.getByRole('button', { name: 'As not planned' }).click();
   await expect(app.message).toContainText('Closing');
+  // it is gone at once, and the next thread is open, as with Done
+  await expect(app.row(LABELS)).toBeHidden();
+  await expect(app.details.getByRole('heading', { name: TILES })).toBeFocused();
+  await expect(app.message).toContainText('Closed as not planned', { timeout: 3000 });
   await expect
     .poll(async () => (await app.saved()).replies[ONE]?.stage)
     .toBe('waiting');
   await app.arrive({ send: true });
+  await expect(app.row(LABELS)).toBeHidden();
+  await app.folders.getByRole('button', { name: 'Done' }).click();
+  await app.opener(LABELS).click();
   await expect(app.details).toContainText('Closed as not planned');
   await button('Reopen issue').click();
   await expect
@@ -93,7 +106,102 @@ test('a pull request closes with a comment', async ({ app }) => {
       ['POST', { body: 'Not needed any more' }],
       ['PATCH', { state: 'closed' }],
     ]);
+  await expect(app.row(TILES)).toBeHidden();
+  await app.folders.getByRole('button', { name: 'Done' }).click();
+  await app.opener(TILES).click();
   await expect(button('Reopen pull request')).toBeVisible();
+});
+
+test('undo brings a closed thread back to its place', async ({ app }) => {
+  await app.open();
+  await app.opener(TILES).click();
+  const { box, button } = parts(app);
+  await box.fill('Not needed');
+  await button('Close with comment').click();
+  await expect(app.row(TILES)).toBeHidden();
+  await expect(app.details.getByRole('heading', { name: LABELS })).toBeVisible();
+  await expect(app.message).toContainText('Closed with your comment', {
+    timeout: 3000,
+  });
+  await app.message.getByRole('button', { name: 'Undo' }).click();
+  await expect(app.list.getByRole('listitem').nth(1)).toContainText(TILES);
+  await expect(app.details.getByRole('heading', { name: TILES })).toBeVisible();
+  await expect(box).toHaveValue('Not needed');
+  await expect(button('Close with comment')).toBeEnabled();
+  expect((await app.arrive({ send: true })).sent).toEqual([]);
+});
+
+test('a double-click closes one pull request only', async ({ app }) => {
+  const threads = inbox();
+  Object.assign(threads[0], { kind: 'pull', subject: 'pull request' });
+  await app.open({ threads });
+  await app.opener(LABELS).click();
+  await parts(app).button('Close pull request').dblclick();
+  await expect(app.row(LABELS)).toBeHidden();
+  await expect(app.row(TILES)).toBeVisible();
+  const { sent } = await app.arrive({ send: true });
+  expect(sent).toEqual([['PATCH', { state: 'closed' }]]);
+});
+
+test('a thread that GitHub does not close comes back', async ({ app }) => {
+  await app.open();
+  await app.opener(TILES).click();
+  await parts(app).button('Close pull request').click();
+  await expect(app.row(TILES)).toBeHidden();
+  await expect
+    .poll(async () => Object.keys((await app.saved()).replies).length)
+    .toBe(1);
+  await app.arrive({ send: true, refuse: ['PATCH'] });
+  await expect(app.row(TILES)).toContainText('Check your reply');
+  await expect(app.list).toContainText('The pull request wasn’t closed.');
+});
+
+test('a closed thread stays away after a reload, with Undo', async ({ app }) => {
+  await app.open();
+  await app.opener(TILES).click();
+  await parts(app).button('Close pull request').click();
+  await expect(app.row(TILES)).toBeHidden();
+  await app.page.reload();
+  await expect(app.message).toContainText('Closed');
+  await expect(app.row(LABELS)).toBeVisible();
+  await expect(app.row(TILES)).toBeHidden();
+  await app.message.getByRole('button', { name: 'Undo' }).click();
+  await expect(app.row(TILES)).toBeVisible();
+});
+
+test('the next comment can be written while one is on its way', async ({ app }) => {
+  await app.open();
+  await app.opener(LABELS).click();
+  const { box, button, problem } = parts(app);
+  await box.fill('First');
+  await button('Comment').click();
+  await expect(box).toHaveValue('', { timeout: 3000 });
+  await box.fill('Second');
+  await expect(button('Comment')).toBeDisabled();
+  await expect.poll(async () => (await app.saved()).replies[ONE]?.next).toBe('Second');
+  await app.arrive({ send: true, refuse: ['POST'] });
+  await expect(problem).toContainText('wasn’t posted');
+  await expect(box).toHaveValue('First\n\nSecond');
+  await button('Comment').click();
+  await expect
+    .poll(async () => (await app.arrive({ send: true })).sent.at(-1))
+    .toEqual(['POST', { body: 'First\n\nSecond' }]);
+});
+
+test('closing right after a comment sends both', async ({ app }) => {
+  await app.open();
+  await app.opener(TILES).click();
+  const { box, button } = parts(app);
+  await box.fill('Replaced');
+  await button('Comment').click();
+  await button('Close pull request').click();
+  await expect(app.message).toContainText('Closed with your comment');
+  await expect
+    .poll(async () => (await app.arrive({ send: true })).sent)
+    .toEqual([
+      ['POST', { body: 'Replaced' }],
+      ['PATCH', { state: 'closed' }],
+    ]);
 });
 
 test('a merged pull request can only be commented on', async ({ app }) => {
@@ -121,8 +229,8 @@ test('what GitHub refuses is kept, and says so wherever you are', async ({ app }
   await expect(app.row(LABELS)).toContainText('Sending');
   await app.arrive({ send: true, refuse: ['POST'] });
   await expect(app.row(LABELS)).toContainText('Check your reply');
-  await expect(app.list).toContainText(`Your reply to “${LABELS}” ran into a problem.`);
-  await app.list.getByRole('button', { name: 'See what happened' }).click();
+  await expect(app.list).toContainText(`${LABELS}: Your comment wasn’t posted.`);
+  await app.list.getByRole('button', { name: 'Open it' }).click();
   await expect(problem).toContainText('Your comment wasn’t posted. You may not have');
   await expect(box).toHaveValue('Please try this');
   await box.fill('');

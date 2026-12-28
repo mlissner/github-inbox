@@ -125,9 +125,38 @@ test('search finds words anywhere in a thread, in any order', () => {
   assert.deepEqual(found('zoom degrees'), []);
 });
 
+test('a thread shows what your reply does until it comes back', () => {
+  /** @param {Partial<import('../../src/github_inbox/web/js/types.js').Reply>} more */
+  const reply = (more) =>
+    update({
+      replies: {
+        [ONE]: {
+          text: '',
+          next: '',
+          move: 'completed',
+          stage: 'waiting',
+          problem: '',
+          ...more,
+        },
+      },
+    });
+  state.openId = ONE;
+  assert.deepEqual(takeIn(reply({}), SENT), { list: true, details: true });
+  assert.deepEqual(ids(), [TWO]);
+  assert.equal(state.items.get(ONE)?.state, 'open', 'what GitHub said is kept');
+  takeIn(reply({ move: '', stage: 'draft', problem: 'Refused' }), SENT);
+  assert.deepEqual(ids(), [ONE, TWO], 'in its old place');
+  assert.equal(state.sent.size, 0);
+  // a comment that this page sent less than a second ago
+  state.sent.set(ONE, { at: NOW, shown: false });
+  takeIn(reply({ text: 'Hello', move: '' }), SENT);
+  assert.deepEqual(ids(), [ONE, TWO]);
+  takeIn(update({}), SENT);
+});
+
 test('a reply that is newer here stays', () => {
   /** @param {string} text @returns {import('../../src/github_inbox/web/js/types.js').Reply} */
-  const reply = (text) => ({ text, move: '', stage: 'draft', problem: '' });
+  const reply = (text) => ({ text, next: '', move: '', stage: 'draft', problem: '' });
   const theirs = { [ONE]: reply('old'), [TWO]: reply('from another tab') };
   state.replies.set(ONE, reply('old, and more'));
   const unsent = { ...SENT, reply: (/** @type {string} */ id) => id === ONE };

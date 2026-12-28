@@ -22,7 +22,9 @@ from .replies import Replies
 from .store import Store
 from .sync import Change
 
-UNDO_SECONDS = 8  # how long an action waits before it is sent, so that Undo can stop it
+# How long an action waits before it is sent, so that Undo can stop it. The page offers
+# that for 5 seconds. The rest is for a click at the last moment to get here.
+UNDO_SECONDS = 5.5
 FULL_SYNC_SECONDS = 300  # between full syncs while GitHub reports no changes
 RETRY_SECONDS = 60
 STALE_SECONDS = 300  # opening a thread fetches its details again after this long
@@ -83,8 +85,10 @@ class Engine:
             self._send_later(answer["states"])
             return answer
 
-    def save_draft(self, thread_id: str, text: str) -> dict[str, Any]:
-        self.replies.save_draft(thread_id, text)
+    def save_draft(
+        self, thread_id: str, text: str, is_next: bool = False
+    ) -> dict[str, Any]:
+        self.replies.save_draft(thread_id, text, is_next)
         return self.inbox.reply(thread_id)
 
     def send_reply(self, thread_id: str, text: str, move: Move) -> dict[str, Any]:

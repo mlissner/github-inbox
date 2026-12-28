@@ -6,14 +6,24 @@
  * @import {Move, Replied, Reply, Update} from './types.js'
  */
 import { inOrder, post, RequestError } from './api.js';
-import { redraw, state } from './state.js';
-import { say } from './toast.js';
+import { later, seenUntil } from './marks.js';
+import { redraw, rejudge, state } from './state.js';
+import { iso } from './time.js';
+import { reword, say } from './toast.js';
 
 const SAVE_AFTER = 500; // ms without typing
 const RETRY_AFTER = 3000;
+const SHOW_AFTER = 1000; // ms until a reply shows as done
+const KEEPALIVE = 15000; // characters that surely fit in a request that outlives the page
 
 /** @type {Readonly<Reply>} */
-const NOTHING = Object.freeze({ text: '', move: '', stage: 'draft', problem: '' });
+const NOTHING = Object.freeze({
+  text: '',
+  next: '',
+  move: '',
+  stage: 'draft',
+  problem: '',
+});
 
 /** Threads where the page is ahead of the server. @type {Set<string>} */
 const unsaved = new Set();
@@ -25,6 +35,25 @@ let timer;
 /** @param {string} id */
 export const replyTo = (id) => state.replies.get(id) ?? NOTHING;
 
+/** Whether a reply is on its way. @param {Reply} reply */
+export const isSent = ({ stage }) => stage !== 'draft';
+
+/**
+ * What the box holds. If a reply comes back, that is its text, and below it what you wrote
+ * after sending it.
+ *
+ * @param {Reply} reply
+ */
+export const inBox = (reply) =>
+  isSent(reply)
+    ? reply.next
+    : [reply.text, reply.next].filter((text) => text.trim()).join('\n\n') || reply.text;
+
+function refresh() {
+  rejudge();
+  redraw();
+}
+
 /** Whether the page's reply is newer than the one in an update. @param {string} id @param {Update} update */
 export function keepsReply(id, update) {
   // after a restart, the server counts from somewhere else
@@ -35,7 +64,7 @@ export function keepsReply(id, update) {
 /** @param {string} id @param {Partial<Reply>} changes */
 function change(id, changes) {
   const reply = { ...replyTo(id), ...changes };
-  if (reply.text || reply.problem || reply.stage !== 'draft')
+  if (reply.text || reply.next || reply.problem || isSent(reply))
     state.replies.set(id, reply);
   else state.replies.delete(id);
 }
@@ -52,8 +81,9 @@ function accept(id, { version, reply }) {
 
 /** @param {string} id @param {string} text */
 export function write(id, text) {
+  if (isSent(replyTo(id))) change(id, { next: text });
   // clearing the text is how you say that you have seen the problem
-  change(id, text ? { text } : { text, problem: '' });
+  else change(id, text ? { text, next: '' } : { text, next: '', problem: '' });
   unsaved.add(id);
   saveSoon(SAVE_AFTER);
 }
@@ -62,22 +92,30 @@ export function write(id, text) {
 function saveSoon(ms) {
   clearTimeout(timer);
   timer = setTimeout(() => {
-    for (const id of unsaved) {
-      const { text, stage } = replyTo(id);
-      if (stage === 'draft') saveDraft(id, text);
-    }
+    for (const id of unsaved) saveDraft(id);
   }, ms);
 }
 
-/** @param {string} id @param {string} text */
-async function saveDraft(id, text) {
+/** What to save. @param {string} id */
+function draftOf(id) {
+  const reply = replyTo(id);
+  const next = isSent(reply) || Boolean(reply.next);
+  return { id, text: next ? reply.next : reply.text, next };
+}
+
+/** @param {string} id */
+async function saveDraft(id) {
+  const draft = draftOf(id);
   try {
     /** @type {Replied} */
-    const answer = await inOrder(() => post('draft', { id, text }));
-    const now = replyTo(id);
-    if (now.stage !== 'draft' || now.text !== text) return; // the next save is coming
+    const answer = await inOrder(() => post('draft', draft));
+    const now = draftOf(id);
+    // the next save is coming
+    if (now.text !== draft.text || now.next !== draft.next) return;
+    const before = replyTo(id).stage;
     accept(id, answer);
-    redraw({ details: false });
+    if (replyTo(id).stage === before) redraw({ details: false });
+    else refresh();
   } catch (error) {
     // the page says when the app has stopped, so only try again
     if (error instanceof RequestError && error.status === 400) unsaved.delete(id);
@@ -87,57 +125,117 @@ async function saveDraft(id, text) {
 
 /** The page is closing: there is no time to wait for other changes. */
 export function saveDraftsNow() {
-  for (const id of unsaved) {
-    const { text, stage } = replyTo(id);
-    if (stage !== 'draft') continue;
-    post('draft', { id, text }, { keepalive: true }).catch(() => {});
-  }
+  for (const id of unsaved)
+    post('draft', draftOf(id), { keepalive: true }).catch(() => {});
 }
 
 /* ---------- sending ---------- */
 
-/** @type {Record<Move, string>} */
-const DOING = {
-  '': 'Sending your comment',
-  completed: 'Closing',
-  not_planned: 'Closing',
-  close: 'Closing',
-  reopen: 'Reopening',
+/** While it is on its way, and once it shows as done. @type {Record<Move, [string, string]>} */
+const WORDS = {
+  '': ['Sending your comment', 'Commented'],
+  completed: ['Closing', 'Closed'],
+  not_planned: ['Closing', 'Closed as not planned'],
+  close: ['Closing', 'Closed'],
+  reopen: ['Reopening', 'Reopened'],
 };
 
-/** @param {Reply} reply */
-export const doing = ({ text, move }) =>
-  DOING[move] + (move && text.trim() ? ' with your comment' : '');
+/** @param {string} id */
+export function progressOf(id) {
+  const { text, move } = replyTo(id);
+  const words = WORDS[move][state.sent.get(id)?.shown ? 1 : 0];
+  return words + (move && text.trim() ? ' with your comment' : '');
+}
 
-/** @param {string} id @param {Move} move */
-export async function sendReply(id, move) {
-  const { text, stage } = replyTo(id);
-  if (stage !== 'draft' || !(text.trim() || move)) return;
-  change(id, { move, stage: 'waiting', problem: '' });
+/** Whether you can close or reopen: at once, or together with a comment just sent. @param {Reply} reply */
+export const canStillMove = (reply) =>
+  !isSent(reply) || (reply.stage === 'waiting' && !reply.move && !reply.next.trim());
+
+/**
+ * Sends what is in the box. A closed thread leaves the list at once. Anything else shows
+ * after a second, although GitHub gets it only when the time to undo is over.
+ *
+ * @param {string} id
+ * @param {Move} move
+ * @param {() => void} onUndone
+ */
+export async function sendReply(id, move, onUndone) {
+  const item = state.items.get(id);
+  const old = replyTo(id);
+  const joins = isSent(old);
+  const text = joins ? '' : inBox(old);
+  if (!item || !(text.trim() || move) || (joins && !(move && canStillMove(old))))
+    return;
+  const closes = move !== '' && move !== 'reopen';
+  const at = later(iso(Date.now()), seenUntil(item));
+  /** @type {import('./types.js').Sent} */
+  const sent = state.sent.get(id) ?? { at, shown: false };
+  state.sent.set(id, sent);
+  if (joins) change(id, { move });
+  else change(id, { text, next: '', move, stage: 'waiting', problem: '' });
   unsaved.add(id);
-  redraw({ details: false });
-  say(doing(replyTo(id)), () => takeBack(id));
+
+  const undo = () => takeBack(id, onUndone);
+  say(progressOf(id), undo);
+  sent.shown ||= closes;
+  refresh();
+  setTimeout(() => {
+    if (state.sent.get(id) !== sent) return; // undone, or it failed
+    sent.shown = true;
+    reword(undo, progressOf(id));
+    refresh();
+  }, SHOW_AFTER);
+
   try {
-    accept(id, await inOrder(() => post('reply', { id, text, move })));
+    const keepalive = text.length < KEEPALIVE;
+    /** @type {Replied} */
+    const answer = await inOrder(() =>
+      post('reply', { id, text, move }, { keepalive }),
+    );
+    const { next } = replyTo(id);
+    accept(id, answer);
+    if (next !== replyTo(id).next) write(id, next); // typed in the meantime
   } catch (error) {
     console.error(error);
     const problem = 'GitHub inbox could not be reached, so nothing was sent.';
-    change(id, { move: '', stage: 'draft', problem });
+    if (joins) {
+      change(id, { move: '' }); // the comment had already reached the app
+      say(problem);
+    } else {
+      /** @type {Partial<Reply>} */
+      const back = { move: '', stage: 'draft' };
+      const all = inBox({ ...replyTo(id), ...back });
+      change(id, { ...back, text: all, next: '', problem });
+    }
     // should the app have heard it after all, the answer to this will say so
     saveSoon(RETRY_AFTER);
   }
-  redraw({ details: false });
+  refresh();
 }
 
-/** @param {string} id */
-export async function takeBack(id) {
+/** @param {string} id @param {() => void} [onUndone] */
+export async function takeBack(id, onUndone) {
   try {
+    /** @type {Replied & {undone: boolean}} */
     const answer = await inOrder(() => post('unsend', { id }));
+    const { next } = replyTo(id);
     accept(id, answer);
-    if (!answer.undone) say('Too late to undo: it is on GitHub, or on its way there.');
+    if (next !== replyTo(id).next) {
+      change(id, { next });
+      unsaved.add(id);
+      saveSoon(SAVE_AFTER);
+    }
+    refresh();
+    if (answer.undone) onUndone?.();
+    else say('Too late to undo: it is on GitHub, or on its way there.');
   } catch (error) {
     console.error(error);
     say('That could not be undone.');
   }
-  redraw({ details: false });
+}
+
+/** After a reload, the way back from a reply that is still waiting. */
+export function offerUndo() {
+  for (const [id, { stage }] of state.replies)
+    if (stage === 'waiting') say(progressOf(id), () => takeBack(id));
 }

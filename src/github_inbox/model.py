@@ -138,6 +138,7 @@ class ReplyView(TypedDict):
     """What the page needs to know about a reply."""
 
     text: str
+    next: str
     move: Move
     stage: Literal["draft", "waiting", "sending"]
     problem: str
@@ -298,6 +299,7 @@ class Reply:
     """
 
     text: str = ""
+    next: str = ""  # written while `text` was on its way, and not sent with it
     move: Move = ""
     stage: Literal["draft", "waiting", "sending"] = "draft"
     problem: str = ""  # why the last attempt failed

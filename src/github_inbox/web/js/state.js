@@ -2,10 +2,11 @@
  * Everything the page knows. The rest of the page reads it, changes it through the
  * functions here or in actions.js, then calls redraw().
  *
- * @import {Box, Item, Mark, Reply, Status, Rules, Tab, Thread, Update} from './types.js'
+ * @import {Box, Item, Mark, Reply, Sent, Status, Rules, Tab, Thread, Update} from './types.js'
  */
 import { judge } from './judge.js';
-import { UNMARKED } from './marks.js';
+import { later, seenUntil, UNMARKED } from './marks.js';
+import { afterReply } from './outcome.js';
 import { iso } from './time.js';
 
 export const PAGE_SIZE = 100;
@@ -28,6 +29,8 @@ export const state = {
   marks: new Map(),
   /** What you are writing or sending, by thread. @type {Map<string, Reply>} */
   replies: new Map(),
+  /** The ones that are on their way. @type {Map<string, Sent>} */
+  sent: new Map(),
   /** @type {Rules} */
   rules: { defaults: {}, repos: {} },
   /** @type {Map<string, string>} */
@@ -71,19 +74,32 @@ export const threadOf = (id) => byId.get(id);
  */
 export function rejudge(now = iso(Date.now())) {
   const old = byId;
+  const me = state.status.login;
   threads = [...state.items.values()]
-    .map((item) =>
-      judge(
-        item,
-        state.marks.get(item.id) ?? UNMARKED,
-        state.rules,
-        state.status.login,
-        now,
-      ),
-    )
+    .map((raw) => {
+      const own = state.marks.get(raw.id) ?? UNMARKED;
+      const { item, mark } = withReply(raw, own, me, now);
+      return judge(item, mark, state.rules, me, now);
+    })
     .sort((a, b) => (a.at < b.at ? 1 : -1));
   byId = new Map(threads.map((thread) => [thread.item.id, thread]));
   return threads.some((thread) => thread.box !== old.get(thread.item.id)?.box);
+}
+
+/** A thread as it will be once GitHub has your reply. @param {Item} item @param {Mark} mark @param {string} me @param {string} now */
+function withReply(item, mark, me, now) {
+  const reply = state.replies.get(item.id);
+  if (!reply || reply.stage === 'draft') {
+    state.sent.delete(item.id);
+    return { item, mark };
+  }
+  // one that this page didn't send, or that it sent before it was loaded again
+  const sent = state.sent.get(item.id) ?? {
+    at: later(now, seenUntil(item)),
+    shown: true,
+  };
+  state.sent.set(item.id, sent);
+  return sent.shown ? afterReply(item, mark, reply, me, sent.at) : { item, mark };
 }
 
 /** The threads the repository and the search leave. */
@@ -151,12 +167,12 @@ export function takeIn(update, unsent) {
     ...Object.keys(update.states),
   ];
   const all = update.full || newRules;
-  const list = all || touched.length > 0;
+  const list = all || newReplies || touched.length > 0;
   if (list) rejudge();
   if (first) state.tab = firstTab();
   return {
-    list: list || newReplies || !state.items.size,
-    details: all || touched.includes(state.openId),
+    list: list || !state.items.size,
+    details: all || newReplies || touched.includes(state.openId),
   };
 }
 
