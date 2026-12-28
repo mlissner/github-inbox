@@ -19,6 +19,7 @@ Plain JavaScript modules that the browser loads as they are. There is no build s
 | `words.js`, `time.js`                                                                    | The sentences and times on the page. No page in here either                                      |
 | `state.js`, `actions.js`                                                                 | What the page knows, and everything a person can do to it                                        |
 | `api.js`, `connection.js`                                                                | Requests and signing in; sending changes in order and waiting for news                           |
+| `replies.js`, `composer.js`                                                              | Drafts, comments, closing and reopening; and the box for them below the thread                   |
 | `nav.js`, `list.js`, `details.js`, `rules-page.js`                                       | One part of the page each                                                                        |
 | `buttons.js`, `menus.js`, `popover.js`, `toast.js`, `status.js`, `people.js`, `icons.js` | Pieces those parts share                                                                         |
 | `keyboard.js`, `columns.js`                                                              | Shortcuts, and the dividers between the columns                                                  |
@@ -31,6 +32,7 @@ Plain JavaScript modules that the browser loads as they are. There is no build s
 ## Rules to keep
 
 - **Text from GitHub is untrusted.** Give it to `h()`, which only makes text, or to `markdown()`, which only lets through the tags and attributes it lists. Make links with `link()`, which refuses anything but web addresses. Never set `innerHTML`; the server's content security policy blocks it. Inline styles are blocked too, so use a class.
+- **The reply box is the exception to redraws.** `composer.js` makes it once and then updates it, so that your cursor stays where it is.
 - **A redraw replaces elements**, so give anything that can have the focus a `data-focus` name. That is how the focus finds its way back.
 - **A count says what it counts**, a picture of a person has their name beside it, and every row says why it is there.
 - **Icons are decoration.** A button with only an icon needs an `aria-label`.

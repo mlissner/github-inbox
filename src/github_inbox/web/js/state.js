@@ -2,7 +2,7 @@
  * Everything the page knows. The rest of the page reads it, changes it through the
  * functions here or in actions.js, then calls redraw().
  *
- * @import {Box, Item, Mark, Status, Rules, Tab, Thread, Update} from './types.js'
+ * @import {Box, Item, Mark, Reply, Status, Rules, Tab, Thread, Update} from './types.js'
  */
 import { judge } from './judge.js';
 import { UNMARKED } from './marks.js';
@@ -25,6 +25,8 @@ export const state = {
   items: new Map(),
   /** @type {Map<string, Mark>} */
   marks: new Map(),
+  /** What you are writing or sending, by thread. @type {Map<string, Reply>} */
+  replies: new Map(),
   /** @type {Rules} */
   rules: { defaults: {}, repos: {} },
   /** @type {Map<string, string>} */
@@ -115,11 +117,11 @@ export const listed = () =>
   );
 
 /**
- * Takes in the server's answer. A thread or rule with a change still on its way to the
- * server keeps what is here, because the answer may be older than the change.
+ * Takes in the server's answer. A thread, rule or reply with a change still on its way to
+ * the server keeps what is here, because the answer may be older than the change.
  *
  * @param {Update} update
- * @param {{marks: Set<string>, rules: boolean}} unsent
+ * @param {{marks: Set<string>, rules: boolean, reply: (id: string) => boolean}} unsent
  * @returns {{list: boolean, details: boolean}} Which parts of the page that changes.
  */
 export function takeIn(update, unsent) {
@@ -136,6 +138,7 @@ export function takeIn(update, unsent) {
   const newRules =
     !unsent.rules && JSON.stringify(update.rules) !== JSON.stringify(state.rules);
   if (newRules) state.rules = update.rules;
+  const newReplies = takeReplies(update.replies, unsent.reply);
   state.status = update.status;
   state.pictures = new Map(Object.entries(update.avatars));
   state.ready = true;
@@ -151,9 +154,22 @@ export function takeIn(update, unsent) {
   if (list) rejudge();
   if (first) state.tab = firstTab();
   return {
-    list: list || !state.items.size,
+    list: list || newReplies || !state.items.size,
     details: all || touched.includes(state.openId),
   };
+}
+
+/**
+ * @param {Record<string, Reply>} replies
+ * @param {(id: string) => boolean} keep Whether what is here is newer.
+ * @returns {boolean} Whether anything changed.
+ */
+function takeReplies(replies, keep) {
+  const kept = [...state.replies].filter(([id]) => keep(id));
+  const taken = Object.entries(replies).filter(([id]) => !keep(id));
+  const old = JSON.stringify([...state.replies].sort());
+  state.replies = new Map([...taken, ...kept].sort());
+  return JSON.stringify([...state.replies]) !== old;
 }
 
 /** Where to start: the first section with something in it. @returns {Tab | 'all'} */

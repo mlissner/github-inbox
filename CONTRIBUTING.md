@@ -22,7 +22,7 @@ To keep your own inbox out of the way while you work, use another data folder an
 GITHUB_INBOX_DATA=/tmp/inbox-dev uv run github-inbox --port 8500
 ```
 
-This still uses your real GitHub login, so Done and Unsubscribe there are real too.
+This still uses your real GitHub login, so everything you do there is real too, comments included.
 
 ## Check your change
 

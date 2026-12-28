@@ -14,7 +14,7 @@ from github_inbox import engine as engine_module
 from github_inbox import github, sync
 from github_inbox.engine import Engine
 from github_inbox.inbox import Entry
-from github_inbox.model import Event, Notification, State, Thread, make_event
+from github_inbox.model import Event, Move, Notification, State, Thread, make_event
 from github_inbox.store import Store
 
 NOON = "2026-03-02T12:00:00Z"
@@ -97,6 +97,11 @@ class EngineTest(unittest.TestCase):
     def act(self, action: str, *thread_ids: str, until: str = "") -> dict[str, Any]:
         seen = {i: self.thread(i)["version"] for i in thread_ids}
         return self.engine.act(action, seen, until)
+
+    def send(self, thread_id: str, text: str = "", move: Move = "") -> None:
+        """Send a reply, and don't wait for the time to undo it."""
+        self.engine.send_reply(thread_id, text, move)
+        self.engine.replies.send_due(everything=True)
 
     def eventually(self, check: Callable[[], object], seconds: float = 10) -> None:
         end = time.time() + seconds

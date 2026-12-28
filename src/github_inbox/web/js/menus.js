@@ -48,6 +48,30 @@ export function openSnooze(opener, ids) {
 }
 
 /**
+ * Why an issue is closed.
+ *
+ * @param {string} opener The button's data-focus name.
+ * @param {(move: 'completed' | 'not_planned') => void} close
+ */
+export function openCloseMenu(opener, close) {
+  /** @param {'completed' | 'not_planned'} move @param {string} label @param {string} about */
+  const option = (move, label, about) => {
+    const onclick = () => {
+      closePopover();
+      close(move);
+    };
+    return h('button', { class: 'opt', onclick }, label, h('small', {}, about));
+  };
+  openPopover(
+    opener,
+    'Close the issue',
+    h('h3', {}, 'Close the issue'),
+    option('completed', 'As completed', 'Done, fixed or answered'),
+    option('not_planned', 'As not planned', 'Won’t be worked on'),
+  );
+}
+
+/**
  * The rules that an event falls under, to change on the spot.
  *
  * @param {string} opener The button's data-focus name.

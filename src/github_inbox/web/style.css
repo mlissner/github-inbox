@@ -61,7 +61,8 @@ body {
 }
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -318,13 +319,17 @@ main {
   position: relative;
 }
 /* Empty, it takes no room but stays on the page, or screen readers miss the next message. */
-#notice:not(:empty) {
+#notice:not(:empty),
+#unsent:not(:empty) {
   margin: 12px 16px 0;
   padding: 10px 14px;
   background: var(--panel);
   border-radius: 8px;
   color: var(--soft);
   font-size: 14px;
+}
+#unsent p {
+  margin: 0;
 }
 #top {
   position: sticky;
@@ -430,6 +435,13 @@ input[type="checkbox"] {
 .row.new .ti b {
   font-weight: 700;
   color: var(--ink);
+}
+.row .draft {
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex: none;
 }
 .row .where {
   color: var(--dim);
@@ -577,6 +589,11 @@ input[type="checkbox"] {
 aside {
   border-left: 1px solid var(--line);
   background: var(--panel);
+  display: flex;
+  flex-direction: column;
+}
+#thread {
+  flex: 1;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -708,6 +725,53 @@ aside {
 .ev .tune:hover {
   background: var(--raise);
   color: var(--ink);
+}
+
+/* ---------- reply ---------- */
+
+#reply {
+  border-top: 1px solid var(--line);
+  padding: 12px 20px;
+}
+#reply textarea {
+  display: block;
+  width: 100%;
+  field-sizing: content; /* grows with the text, where the browser can */
+  min-height: 62px;
+  max-height: 40vh;
+  resize: vertical;
+  padding: 9px 12px;
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+#reply textarea::placeholder {
+  color: var(--dim);
+}
+#reply textarea:read-only {
+  color: var(--soft);
+}
+#reply .problem {
+  margin: 0;
+  font-size: 14px;
+  color: var(--warn);
+  overflow-wrap: anywhere;
+}
+#reply .problem:not(:empty) {
+  margin-bottom: 10px;
+}
+.row-end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+.progress {
+  margin-right: auto;
+  font-size: 14px;
+  color: var(--soft);
 }
 
 /* ---------- comments ---------- */

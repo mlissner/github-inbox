@@ -26,11 +26,11 @@ import {
 } from './words.js';
 
 export function drawDetails() {
-  const pane = $('pane');
+  const pane = $('thread');
   const thread = threadOf(state.openId);
+  $('pane').hidden = !thread;
   if (!thread) {
     state.openId = '';
-    pane.hidden = true;
     pane.dataset.id = '';
     pane.replaceChildren();
     return;
@@ -46,7 +46,6 @@ export function drawDetails() {
   for (const fold of pane.querySelectorAll('details')) {
     fold.open = unfolded.get(fold.dataset.fold) ?? fold.open;
   }
-  pane.hidden = false;
   pane.scrollTop = scroll;
 }
 

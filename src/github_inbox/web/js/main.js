@@ -2,6 +2,7 @@
 import { search } from './actions.js';
 import { post } from './api.js';
 import { setUpColumns, useWidths } from './columns.js';
+import { drawReply, drawUnsent, setUpReply } from './composer.js';
 import { listen } from './connection.js';
 import { drawDetails } from './details.js';
 import { $, $as, elementOf, focusOn, keepFocus } from './dom.js';
@@ -19,6 +20,8 @@ drawWith(({ details = true } = {}) => {
   const { scrollTop } = $('main');
   keepFocus(() => {
     if (details) drawDetails(); // first, as it notices when the open thread is gone
+    drawReply();
+    drawUnsent();
     drawNav();
     if (state.view === 'rules') drawRules();
     else drawList();
@@ -67,6 +70,7 @@ $('list').addEventListener('click', (event) => {
 setUpColumns();
 setUpKeyboard();
 setUpPopover();
+setUpReply();
 setUpToast();
 
 // Snoozes end and times grow old while nothing else happens.

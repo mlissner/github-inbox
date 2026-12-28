@@ -38,6 +38,8 @@ class FakeGitHub:
         self.headers: dict[str, str] = {}  # sent with every answer
         self.requests: list[dict[str, str]] = []  # the headers of every request
         self.refuse: set[str] = set()  # methods to refuse
+        self.unconfirmed: set[str] = set()  # methods to obey, but answer with an error
+        self.lost: set[str] = set()  # methods to answer with an error, and do nothing
         self.gets: list[str] = []
         fake = self
 
@@ -59,6 +61,8 @@ class FakeGitHub:
                     parse_qs(url.query),
                     json.loads(body) if body else None,
                 )
+                if self.command in fake.unconfirmed:
+                    status, out = 502, {"message": "Bad Gateway"}
                 data = b"" if status in (204, 205, 304) else json.dumps(out).encode()
                 self.send_response(status)
                 self.send_header("Content-Length", str(len(data)))
@@ -70,7 +74,7 @@ class FakeGitHub:
                 self.end_headers()
                 self.wfile.write(data)
 
-            do_GET = do_PATCH = do_DELETE = do_PUT = handle_any
+            do_GET = do_PATCH = do_DELETE = do_PUT = do_POST = handle_any
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.server.daemon_threads = True
@@ -146,6 +150,8 @@ class FakeGitHub:
             return 301, {}
         if self.fail or method in self.refuse:
             return self.fail or 403, {"message": "refused"}
+        if method in self.lost:
+            return 502, {"message": "Bad Gateway"}
         if method != "GET":
             self.writes.append((method, path, body))
         else:
@@ -243,6 +249,8 @@ class FakeGitHub:
                 return 200, self.timelines[f"{repo}/{rest[1]}"] if query.get(
                     "page", ["1"]
                 ) == ["1"] else []
+            if rest[0] == "issues" and rest[-1] == "comments":
+                return self.comments(f"{repo}/{rest[1]}", method, query, body)
             if rest[-1] == "comments":
                 return 200, []
             if rest[0] == "pulls":
@@ -254,8 +262,49 @@ class FakeGitHub:
                     "mergeable_state": "clean",
                     "head": {"sha": "f" * 40},
                 }
+            if method == "PATCH":
+                return self.set_state(f"{repo}/{rest[1]}", body)
             return 200, issue
         return 404, {"message": "Not Found"}
+
+    def comments(
+        self, key: str, method: str, query: dict[str, list[str]], body: Any
+    ) -> tuple[int, Any]:
+        timeline = self.timelines[key]
+        if method == "POST":
+            timeline.append(said(ME, body["body"], at()))
+            return 201, api_comment(timeline[-1])
+        found = [
+            api_comment(raw)
+            for raw in timeline
+            if raw["event"] == "commented"
+            and raw["created_at"] >= query.get("since", [""])[0]
+        ]
+        return 200, found if query.get("page", ["1"]) == ["1"] else []
+
+    def set_state(self, key: str, body: Any) -> tuple[int, Any]:
+        issue, state = self.issues[key], body["state"]
+        if state == "open" and (issue.get("pull_request") or {}).get("merged_at"):
+            problem = {"message": "state cannot be changed. It was merged."}
+            return 422, {"message": "Validation Failed", "errors": [problem]}
+        if state != issue["state"]:
+            closed = state == "closed"
+            issue.update(
+                state=state,
+                state_reason=body.get("state_reason"),
+                closed_at=at() if closed else None,
+                updated_at=at(),
+            )
+            event = "closed" if closed else "reopened"
+            self.timelines[key].append(
+                {"event": event, "actor": user(ME), "created_at": at()}
+            )
+        return 200, issue
+
+
+def api_comment(raw: Raw) -> Raw:
+    """A comment as its own endpoint has it, from the one in a timeline."""
+    return {**{k: v for k, v in raw.items() if k != "event"}, "user": raw["actor"]}
 
 
 def said(who: str, text: str, when: str) -> Raw:

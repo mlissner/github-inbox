@@ -14,6 +14,7 @@ GitHub's API
      │
  engine.py   syncs, sends changes and fetches details
      │       sync.py decides what changed on which side
+     │       replies.py sends comments, closes and reopens
      │
  inbox.py    holds the threads, what you did with them, and your rules
      │       store.py saves it all in one SQLite file
@@ -71,13 +72,40 @@ A change to the sync code must keep these, and the tests check them:
 3. A change that couldn't be sent is kept and tried again. If GitHub refuses it for good, the page says so and the change stays here only.
 4. A snoozed thread stays until it comes back, even when it is older than the 14 days that the inbox covers.
 
+## Comments, closing and reopening
+
+Other people see these, and a comment can't be taken back once it has emailed them. So they don't go through the sync above, which repeats a change until it works. `replies.py` sends them, in a thread of its own so that a long sync doesn't hold them up.
+
+Each issue or pull request has at most one reply, saved from the first letter you type. It has a stage:
+
+- **draft**: you are writing it, or it couldn't be sent
+- **waiting**: you sent it, and can undo that for eight seconds
+- **sending**: GitHub is being asked
+
+When GitHub has it, the reply is deleted. If anything goes wrong, it becomes a draft again with the problem beside it, and only you can send it again.
+
+| Action          | Sent to GitHub as                                                                 |
+| --------------- | --------------------------------------------------------------------------------- |
+| Comment         | `POST /repos/{owner}/{repo}/issues/{number}/comments`                             |
+| Close or reopen | `PATCH /repos/{owner}/{repo}/issues/{number}`, with a `state_reason` for an issue |
+
+A pull request has these addresses too. A change to this code must keep these rules, and the tests check them:
+
+1. **A comment isn't posted twice.** GitHub can post one and fail to say so. The text and GitHub's time are therefore saved before each attempt. If the answer doesn't come, the app looks for a comment by you with that text since that time. If it can't find out, the page says that the comment may have been posted, and sending it again starts with the same search.
+2. **A comment isn't lost.** The text is deleted only after GitHub has confirmed the comment or the app has found it there.
+3. **Nothing is sent long after you asked.** If the app stops before a reply is sent, it is a draft the next time, because hours later it may be out of place.
+4. **A comment goes before the closing that comes with it**, as on GitHub. If only the closing fails, only the closing is left to try again.
+5. **A redirect isn't followed for a change.** Python would repeat the request as a GET, and its answer would look like success.
+
+The page keeps the text box out of its redraws, so news from GitHub doesn't disturb your typing. It sends the draft to the server half a second after you stop typing, and when you leave the page.
+
 ## Keeping it private
 
-The app holds text from private repositories and a login that can change them, so its local server is strict:
+The app holds text from private repositories and a login that can change them. It can also post under your name. So its local server is strict:
 
 - It listens on `127.0.0.1` only, so other computers can't connect.
 - It refuses requests with another `Host` header, which stops a website from reaching it through a domain name that points at your computer. It also refuses requests that another site's page sends, going by the `Origin` header.
-- All data needs a key, which the page gets by signing in. The page's own files don't, because they are public code.
+- All data and every change need a key, which the page gets by signing in. The page's own files don't, because they are public code.
 - The GitHub token stays in the Python program. The page never receives it. It is sent only over HTTPS, and never follows a redirect to another site.
 
 Signing in works like this. The launcher opens an address that ends in a ticket, and the page trades that ticket for the key, which it sends with every request. A ticket works once and for 10 minutes, because other users of the computer may see the address in the list of running programs. The key isn't a cookie, because browsers send a cookie to every local web server, whatever its port. The key and the secret behind the tickets are new each time the app starts.

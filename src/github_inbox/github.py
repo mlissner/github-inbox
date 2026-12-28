@@ -8,10 +8,11 @@ import time
 import urllib.error
 import urllib.request
 from email.message import Message
+from email.utils import parsedate_to_datetime
 from typing import Any, override
 from urllib.parse import urlsplit
 
-from .model import Notification
+from .model import Notification, iso, utc_now
 
 API = os.environ.get("GITHUB_INBOX_API", "https://api.github.com")
 ATTEMPTS = 3
@@ -27,7 +28,12 @@ class GitHubError(Exception):
     @property
     def temporary(self) -> bool:
         """Whether the same request may work later."""
-        return self.status in (0, 401, 429) or self.status >= 500
+        return self.unanswered or self.status in (401, 429)
+
+    @property
+    def unanswered(self) -> bool:
+        """Whether GitHub may have done what was asked, although it didn't say so."""
+        return self.status == 0 or self.status >= 500
 
 
 class _SameHostRedirects(urllib.request.HTTPRedirectHandler):
@@ -45,6 +51,9 @@ class _SameHostRedirects(urllib.request.HTTPRedirectHandler):
     ) -> urllib.request.Request | None:
         if not newurl.startswith(API + "/"):
             raise GitHubError(502, "GitHub redirected a request to another site.")
+        if req.get_method() != "GET":
+            # urllib would send a GET instead, and its answer would look like success.
+            raise GitHubError(code, "GitHub says that this has moved.")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -79,6 +88,19 @@ def _check_api(address: str) -> None:
     url = urlsplit(address)
     if url.scheme != "https" and url.hostname not in ("127.0.0.1", "localhost"):
         raise ValueError("GITHUB_INBOX_API must start with https://")
+
+
+def _message(answer: Any) -> str:
+    """What GitHub says went wrong. The reason can be in a list beside the message."""
+    if not isinstance(answer, dict):
+        return ""
+    errors = answer.get("errors")
+    reasons = [
+        str(error["message"])
+        for error in (errors if isinstance(errors, list) else [])
+        if isinstance(error, dict) and error.get("message")
+    ]
+    return ": ".join([str(answer.get("message") or ""), *reasons])
 
 
 class GitHub:
@@ -147,8 +169,9 @@ class GitHub:
             except (OSError, http.client.HTTPException) as error:
                 reason = getattr(error, "reason", error)
                 failure = GitHubError(0, f"GitHub could not be reached ({reason}).")
-            retry = failure.status == 0 or failure.status >= 500
-            if attempt == attempts or not retry:
+            except ValueError:
+                failure = GitHubError(502, "GitHub’s answer could not be read.")
+            if attempt == attempts or not failure.unanswered:
                 raise failure
             time.sleep(attempt)
         raise AssertionError("unreachable")
@@ -161,8 +184,8 @@ class GitHub:
     def _failure(self, error: urllib.error.HTTPError) -> GitHubError:
         self._note_limit(error.headers)
         try:
-            message = str(json.loads(error.read()).get("message", ""))
-        except (ValueError, AttributeError):
+            message = _message(json.loads(error.read()))
+        except (OSError, http.client.HTTPException, ValueError):
             message = ""
         retry_after = error.headers.get("Retry-After", "")
         used_up = error.headers.get("X-RateLimit-Remaining") == "0"
@@ -230,7 +253,7 @@ class GitHub:
             raise
         return bool(found["ignored"] or not found["subscribed"])
 
-    # ---- changing notifications: the only requests that write ----
+    # ---- changing notifications ----
 
     def mark_read(self, notification_id: str) -> None:
         self._request("PATCH", f"/notifications/threads/{notification_id}")
@@ -245,3 +268,42 @@ class GitHub:
         """
         path = f"/notifications/threads/{notification_id}/subscription"
         self._request("PUT", path, {"ignored": muted})
+
+    # ---- changing issues and pull requests: other people see these ----
+
+    def time_at(self, repo: str, number: int) -> str:
+        """The time on GitHub's clock, from a look at an issue or pull request."""
+        _, headers = self._request("GET", _issue(repo, number))
+        try:
+            return iso(parsedate_to_datetime(headers.get("Date", "")))
+        except ValueError:
+            return utc_now()
+
+    def comment(self, repo: str, number: int, text: str) -> Any:
+        path = f"{_issue(repo, number)}/comments"
+        return self._request("POST", path, {"body": text})[0]
+
+    def find_comment(
+        self, repo: str, number: int, author: str, text: str, since: str
+    ) -> Any | None:
+        """A comment that someone made after a time, if it is there."""
+        path = f"{_issue(repo, number)}/comments?since={since}"
+        for comment in self.get_all(path):
+            by = (comment.get("user") or {}).get("login", "")
+            if (
+                by.lower() == author.lower()
+                and comment["created_at"] >= since  # GitHub goes by the last edit
+                and (comment.get("body") or "").split() == text.split()
+            ):
+                return comment
+        return None
+
+    def set_state(self, repo: str, number: int, state: str, reason: str = "") -> Any:
+        """Close or reopen. `reason` is for issues, which close for one."""
+        body = {"state": state, **({"state_reason": reason} if reason else {})}
+        return self._request("PATCH", _issue(repo, number), body)[0]
+
+
+def _issue(repo: str, number: int) -> str:
+    """Pull requests have this address too."""
+    return f"/repos/{repo}/issues/{number}"

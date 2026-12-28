@@ -68,6 +68,14 @@
  * @property {string} unsubscribed_at
  * @property {boolean} keep_unread
  *
+ * @typedef {'' | 'completed' | 'not_planned' | 'close' | 'reopen'} Move
+ *
+ * @typedef {object} Reply What you are saying in a thread. model.py calls it ReplyView.
+ * @property {string} text
+ * @property {Move} move What it does besides commenting.
+ * @property {'draft' | 'waiting' | 'sending'} stage It waits so that you can undo it.
+ * @property {string} problem Why it wasn't sent.
+ *
  * @typedef {Record<string, string>} Levels A level for some of the kinds of activity.
  * @typedef {{defaults: Levels, repos: Record<string, Levels>}} Rules
  *
@@ -87,12 +95,14 @@
  * @property {Item[]} threads
  * @property {string[]} removed
  * @property {Record<string, Mark>} states
+ * @property {Record<string, Reply>} replies All of them, always.
  * @property {Rules} rules
  * @property {Layout} layout
  * @property {Record<string, string>} avatars
  * @property {Status} status
  *
  * @typedef {{undo: number, states: Record<string, Mark>}} Acted The answer to an action.
+ * @typedef {{version: number, reply: Reply | null}} Replied The answer to a change to a reply.
  *
  * What follows is the page's own.
  *

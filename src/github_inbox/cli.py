@@ -174,6 +174,8 @@ def run(folder: Path, instance: Instance, args: argparse.Namespace) -> None:
         engine.stop()
     except Exception as e:
         say(f"Some changes were not sent, and will be next time: {e}")
+    for problem in engine.replies.problems():
+        say(problem)
     server.server_close()
 
 

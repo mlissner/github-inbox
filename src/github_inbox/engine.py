@@ -1,7 +1,8 @@
 """Keeps the inbox and GitHub in step.
 
-One thread syncs and sends changes, so those never overlap. A few others fetch thread
-details. Network requests are made without holding the inbox's lock.
+One thread syncs and sends changes, so those never overlap. Another sends replies, which
+is replies.py's job, and a few others fetch thread details. Network requests are made
+without holding the inbox's lock.
 """
 
 import itertools
@@ -16,7 +17,8 @@ from . import sync
 from .feed import ACTIVITY_DAYS, ThreadBuilder, outline
 from .github import GitHub, GitHubError, find_token
 from .inbox import Entry, Inbox
-from .model import Notification, SavedState, shift, utc_now
+from .model import Move, Notification, SavedState, shift, utc_now
+from .replies import Replies
 from .store import Store
 from .sync import Change
 
@@ -44,6 +46,7 @@ class Engine:
     def __init__(self, github: GitHub, store: Store) -> None:
         self.github = github
         self.inbox = Inbox(store)
+        self.replies = Replies(github, self.inbox, self._changed_there)
         self._send_at: dict[str, float] = {}  # thread id: when to send its changes
         self._sync_asked = False
         self._stopping = False
@@ -75,6 +78,18 @@ class Engine:
             self._send_later(answer["states"])
             return answer
 
+    def save_draft(self, thread_id: str, text: str) -> dict[str, Any]:
+        self.replies.save_draft(thread_id, text)
+        return self.inbox.reply(thread_id)
+
+    def send_reply(self, thread_id: str, text: str, move: Move) -> dict[str, Any]:
+        self.replies.send_at(time.time() + UNDO_SECONDS, thread_id, text, move)
+        return self.inbox.reply(thread_id)
+
+    def take_back_reply(self, thread_id: str) -> dict[str, Any]:
+        undone = self.replies.take_back(thread_id)
+        return {**self.inbox.reply(thread_id), "undone": undone}
+
     def set_rules(self, patch: dict[str, Any]) -> None:
         self.inbox.set_rules(patch)
 
@@ -96,7 +111,8 @@ class Engine:
     # ---- running ----
 
     def run(self) -> None:
-        for target in [self._loop, *[self._fetch_details] * WORKERS]:
+        workers = [self._fetch_details] * WORKERS
+        for target in [self._loop, self.replies.run, *workers]:
             thread = threading.Thread(target=target, daemon=True)
             self._threads.append(thread)
             thread.start()
@@ -113,6 +129,7 @@ class Engine:
         deadline = time.time() + STOP_SECONDS
         for thread in self._threads:
             thread.join(max(0, deadline - time.time()))
+        self.replies.send_due(everything=True)
         self.send_changes(everything=True)
 
     def _loop(self) -> None:
@@ -211,6 +228,7 @@ class Engine:
             for entry in self.inbox.entries()
             if entry.thread["id"] not in listed
             and not entry.held
+            and entry.thread["id"] not in self.inbox.replies
             and entry.note.updated_at < since
         ]
         if gone:
@@ -331,6 +349,10 @@ class Engine:
         self._queued[thread_id] = place
         self._jobs.put((place, thread_id))
         self.inbox.set_status(loading=len(self._queued))
+
+    def _changed_there(self, thread_id: str) -> None:
+        with self.inbox.changed:
+            self._enqueue(thread_id, first=True)
 
     def _fetch_details(self) -> None:
         while not self._stopping:
