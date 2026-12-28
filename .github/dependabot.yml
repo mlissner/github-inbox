@@ -5,6 +5,9 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule: { interval: monthly }
+    ignore: # its major version is that of Node, which CI and CONTRIBUTING.md set
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
     groups:
       page-libraries: { patterns: [marked, dompurify] }
       tools: { patterns: ["*"], exclude-patterns: [marked, dompurify] }
