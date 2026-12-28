@@ -482,7 +482,10 @@ test.describe('columns', () => {
   test('no row hides under the bar above the list', async ({ app }) => {
     await app.page.setViewportSize({ width: 900, height: 420 });
     await app.open();
-    await app.page.getByRole('button', { name: 'All' }).click();
+    await app.list
+      .getByRole('group', { name: 'Inbox sections' })
+      .getByRole('button', { name: 'All' })
+      .click();
     await app.opener(LABELS).click();
     for (let i = 0; i < 6; i++) await app.page.keyboard.press('j');
     for (let i = 0; i < 6; i++) await app.page.keyboard.press('k');

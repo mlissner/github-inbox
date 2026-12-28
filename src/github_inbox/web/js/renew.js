@@ -13,6 +13,7 @@ const PLACE = 'github-inbox-place';
 const KEPT = /** @type {const} */ ([
   'view',
   'tab',
+  'kind',
   'repo',
   'query',
   'openId',

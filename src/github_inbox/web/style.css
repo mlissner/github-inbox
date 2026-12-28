@@ -382,6 +382,17 @@ main {
     font-size: 12px;
     margin: 0;
   }
+  .bar .words span {
+    display: none;
+  }
+}
+@container (max-width: 480px) {
+  .bar.oneline .btn {
+    padding: 0 7px;
+  }
+  .bar.oneline .words {
+    display: none;
+  }
 }
 @container (max-width: 380px) {
   .tabs {
@@ -394,6 +405,17 @@ main {
   }
   .tabs small {
     font-size: 11px;
+  }
+  .bar.oneline {
+    padding: 4px 10px;
+    gap: 6px;
+  }
+  .bar.oneline .btn {
+    display: none; /* the sidebar and every thread lead to the rules too */
+  }
+  .bar .kinds button {
+    padding: 2px 6px;
+    font-size: 12px;
   }
 }
 .bar {
@@ -411,6 +433,41 @@ main {
 }
 .bar .btn {
   height: 32px;
+}
+.bar .about {
+  flex: 1 1 260px;
+}
+.bar.oneline {
+  flex-wrap: nowrap;
+}
+.bar.oneline .btn {
+  flex: none;
+}
+.bar.oneline .about {
+  flex: 1 1 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bar .kinds {
+  flex: none;
+  grid-auto-columns: auto;
+}
+.bar .kinds button {
+  min-height: 26px;
+  padding: 2px 10px;
+  white-space: nowrap;
+}
+.hiding {
+  margin: 0;
+  padding: 16px;
+  text-align: center;
+  color: var(--dim);
+  font-size: 14px;
+}
+.hiding .x {
+  color: var(--soft);
+  font-size: inherit;
 }
 input[type="checkbox"] {
   width: 17px;

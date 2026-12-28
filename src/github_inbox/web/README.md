@@ -18,6 +18,7 @@ Plain JavaScript modules that the browser loads as they are. There is no build s
 | `rules.js`, `judge.js`, `marks.js`                                                       | Which events enter the inbox, where a thread goes, and what each action records. No page in here |
 | `words.js`, `time.js`                                                                    | The sentences and times on the page. No page in here either                                      |
 | `state.js`, `actions.js`                                                                 | What the page knows, and everything a person can do to it                                        |
+| `kinds.js`                                                                               | The filter for pull requests, issues and the rest. No page in here                               |
 | `api.js`, `connection.js`                                                                | Requests and signing in; sending changes in order and waiting for news                           |
 | `mentions.js`, `suggestions.js`                                                          | Whom to suggest after an @, with no page in it; and the list of them above the reply box         |
 | `outcome.js`                                                                             | What a thread looks like once your reply has arrived, before it has. No page in here             |

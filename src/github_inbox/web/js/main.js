@@ -8,6 +8,7 @@ import { drawDetails } from './details.js';
 import { $, $as, elementOf, focusOn, keepFocus } from './dom.js';
 import { icon } from './icons.js';
 import { setUpKeyboard } from './keyboard.js';
+import { savedKind } from './kinds.js';
 import { drawList } from './list.js';
 import { drawNav } from './nav.js';
 import { setUpPopover } from './popover.js';
@@ -71,6 +72,7 @@ $('list').addEventListener('click', (event) => {
   if (opened && (byKey || covered)) focusOn('details:title');
 });
 
+state.kind = savedKind();
 setUpColumns();
 setUpKeyboard();
 setUpPopover();
