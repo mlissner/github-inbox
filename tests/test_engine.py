@@ -261,6 +261,7 @@ class Page(EngineTest):
 
     def test_a_version_from_before_a_restart_is_unknown(self) -> None:
         with mock.patch("time.time", return_value=1e9):  # however fast the restart is
+            self.restart()
             version = self.engine.view()["version"]
             self.restart()
             self.assertTrue(self.engine.view(version)["full"])
