@@ -258,8 +258,13 @@ class Page(EngineTest):
         self.assertEqual((update["full"], list(update["states"])), (False, [ONE]))
         self.engine.inbox.remove(ONE)
         self.assertEqual(self.engine.view(version)["removed"], [ONE])
-        self.restart()
-        self.assertTrue(self.engine.view(version)["full"])
+
+    def test_a_version_from_before_a_restart_is_unknown(self) -> None:
+        with mock.patch("time.time", return_value=1e9):  # however fast the restart is
+            self.restart()
+            version = self.engine.view()["version"]
+            self.restart()
+            self.assertTrue(self.engine.view(version)["full"])
 
     def test_input_is_checked_before_anything_changes(self) -> None:
         self.sync()

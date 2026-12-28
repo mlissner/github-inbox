@@ -6,8 +6,8 @@ new. All methods are safe to call from any thread.
 
 import itertools
 import math
+import secrets
 import threading
-import time
 from collections import OrderedDict
 from dataclasses import asdict, dataclass, replace
 from typing import Any, cast, get_args
@@ -86,9 +86,9 @@ class Inbox:
         self.syncing = False
         self.loading = 0
         self.closed = False
-        # Versions start at the time, so one from before a restart is recognized as
-        # unknown.
-        self._first_version = self._version = int(time.time() * 1000)
+        # Versions start at a random number, so one from before a restart is recognized
+        # as unknown. Below 2**52, a page's JavaScript can still count exactly.
+        self._first_version = self._version = secrets.randbelow(2**52)
         self._changed_in: dict[str, int] = {}
         self._undo: OrderedDict[int, dict[str, Undo]] = OrderedDict()
         self._undo_tokens = itertools.count(1)
