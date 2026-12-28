@@ -12,6 +12,7 @@ from .model import (
     Relation,
     Thread,
     ThreadKind,
+    describe_earlier,
     make_event,
     parse_time,
     shift,
@@ -76,16 +77,22 @@ def outline(note: Notification, loading: bool = False) -> Thread:
         "comment_count": 0,
         "events": [event],
         "omitted_events": 0,
+        "earlier": describe_earlier([]),
         "pull": None,
     }
 
 
 class ThreadBuilder:
-    """Fetches the details of threads. `avatars` collects people's pictures."""
+    """Fetches the details of threads.
+
+    `avatars` collects people's pictures. `earlier` has the comments and reviews that
+    the last thread leaves out.
+    """
 
     def __init__(self, github: GitHub, me: str) -> None:
         self.github, self.me = github, me
         self.avatars: dict[str, str] = {}
+        self.earlier: list[Event] = []
 
     def build(self, note: Notification, since: str = "") -> Thread:
         """The full thread. `since` widens the window of activity for threads snoozed
@@ -94,6 +101,7 @@ class ThreadBuilder:
         Raises GitHubError if trying again later may help. Otherwise an unreadable
         thread is reduced to its outline.
         """
+        self.earlier = []
         try:
             if note.number is not None:
                 return self._conversation(note, since)
@@ -129,6 +137,8 @@ class ThreadBuilder:
         recent = select_events(
             events, min(since or window, window), state in ("open", "draft")
         )
+        shown, omitted = recent[-MAX_EVENTS:], recent[:-MAX_EVENTS]
+        earlier = earlier_comments(events, shown)
         assignees = [self._see(user) for user in issue.get("assignees") or []]
         thread = outline(note)
         thread.update(
@@ -145,13 +155,15 @@ class ThreadBuilder:
                 "labels": [label["name"] for label in issue.get("labels", [])],
                 "assignees": assignees,
                 "comment_count": issue.get("comments", 0),
-                "events": recent[-MAX_EVENTS:],
-                "omitted_events": max(0, len(recent) - MAX_EVENTS),
+                "events": shown,
+                "omitted_events": sum(e["kind"] not in SPOKEN for e in omitted),
+                "earlier": describe_earlier(earlier),
             }
         )
         thread["relations"] = relations_to(self.me, thread, events)
         if is_pull and state in ("open", "draft") and thread["relations"]:
             self._add_pull_details(thread, pull_path)
+        self.earlier = earlier
         return thread
 
     def _add_pull_details(self, thread: Thread, path: str) -> None:
@@ -239,6 +251,12 @@ def select_events(events: list[Event], since: str, is_open: bool) -> list[Event]
     spoken = [e for e in events if e["kind"] in SPOKEN and e not in recent]
     context: list[Event] = [{**event, "context": True} for event in spoken[-1:]]
     return context + sorted(recent, key=lambda e: e["at"])
+
+
+def earlier_comments(events: list[Event], shown: list[Event]) -> list[Event]:
+    """Everything that was said and isn't shown, oldest first."""
+    seen: list[Event] = [{**event, "context": False} for event in shown]
+    return [e for e in events if e["kind"] in SPOKEN and e not in seen]
 
 
 def relations_to(me: str, thread: Thread, events: list[Event]) -> list[Relation]:

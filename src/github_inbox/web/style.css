@@ -314,7 +314,7 @@ nav [aria-current="page"] small {
 }
 main {
   overflow-y: auto;
-  scroll-padding: 110px 0 12px;
+  scroll-padding: 12px 0; /* main.js adds the height of #top */
   outline: 0;
   position: relative;
 }
@@ -341,7 +341,7 @@ main {
 .tabs {
   display: flex;
   padding: 0 8px;
-  overflow-x: auto;
+  flex-wrap: wrap;
 }
 .tabs button {
   flex: none;
@@ -760,6 +760,69 @@ aside {
 #reply .problem:not(:empty) {
   margin-bottom: 10px;
 }
+.write {
+  position: relative;
+}
+.mentions {
+  position: absolute;
+  z-index: 4;
+  inset: auto 0 calc(100% + 6px);
+  max-width: 460px;
+  max-height: 45vh;
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--raise);
+  border: 1px solid #4a4652;
+  border-radius: 12px;
+  box-shadow: 0 12px 40px #000a;
+}
+.mentions ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.mentions li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.mentions li:hover {
+  background: #38353e;
+}
+.mentions [aria-selected="true"],
+.mentions [aria-selected="true"]:hover {
+  background: #4a4652;
+}
+.mentions b {
+  font-weight: 600;
+}
+.mentions b,
+.mentions span:not(.av) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mentions span:not(.av),
+.mentions small {
+  color: var(--soft);
+  font-size: 14px;
+}
+.mentions small {
+  margin-left: auto;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.mentions .note {
+  margin: 0;
+  padding: 6px 10px;
+}
+.mentions .note:empty {
+  display: none;
+}
 .row-end {
   display: flex;
   flex-wrap: wrap;
@@ -841,6 +904,9 @@ aside {
   border: 1px solid var(--line);
   padding: 4px 8px;
 }
+.md .mention {
+  font-weight: 600;
+}
 .md mark {
   background: var(--accent);
   color: var(--on);
@@ -919,6 +985,12 @@ aside details .ev {
 }
 aside details > .md {
   padding-bottom: 20px;
+}
+aside details > .note {
+  margin: 0 0 16px;
+}
+aside details > .btn {
+  margin-bottom: 12px;
 }
 
 /* ---------- menus, messages and help ---------- */

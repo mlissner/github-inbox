@@ -6,6 +6,7 @@
 import { closeThread, showRules } from './actions.js';
 import { actionButtons } from './buttons.js';
 import { $, h, link, present, webAddress } from './dom.js';
+import { earlierOf, loadEarlier, retryEarlier, showMoreEarlier } from './earlier.js';
 import { icon } from './icons.js';
 import { stateIcon } from './list.js';
 import { markdown } from './markdown.js';
@@ -19,6 +20,7 @@ import {
   CONNECTION,
   count,
   deed,
+  earlierWords,
   kindWord,
   ownDeed,
   plain,
@@ -244,8 +246,7 @@ function activity({ item, box, shown, lead }) {
   const { login: me } = state.status;
   const reasons = new Set(shown.map((hit) => hit.event));
   const main = item.events.filter(
-    (event) =>
-      reasons.has(event) || (TALK.includes(event.kind) && !event.context && !event.bot),
+    (event) => reasons.has(event) || (TALK.includes(event.kind) && !event.bot),
   );
   const rest = item.events.filter(
     (event) => !main.includes(event) && !isOpening(event),
@@ -259,13 +260,23 @@ function activity({ item, box, shown, lead }) {
   // what brought you here, or all there is to read
   const isMessage =
     (lead.event !== null && isOpening(lead.event)) ||
-    main.every((event) => isOpening(event) || WORDLESS.includes(event.kind));
+    main.every(
+      (event) => event.context || isOpening(event) || WORDLESS.includes(event.kind),
+    );
+  // the description stands for the opening, when there is one
+  const told = main
+    .filter((event) => !(isOpening(event) && item.description))
+    .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  // a request that still stands can be older than the comments that are left out
+  const { count: left, last_at: until } = item.earlier;
+  const split = told.filter((event) => left > 0 && event.at < until).length;
+  /** @param {ThreadEvent} event */
+  const block = (event) => eventBlock(item, event, isNew(event));
   return [
     item.description && description(item, isMessage),
-    // the description stands for the opening, when there is one
-    ...main
-      .filter((event) => !(isOpening(event) && item.description))
-      .map((event) => eventBlock(item, event, isNew(event))),
+    ...told.slice(0, split).map(block),
+    left > 0 && earlierComments(item),
+    ...told.slice(split).map(block),
     rest.length > 0 &&
       h(
         'details',
@@ -280,6 +291,49 @@ function activity({ item, box, shown, lead }) {
         `${count(item.omitted_events, 'earlier event')} on GitHub`,
       ),
   ];
+}
+
+/** The comments between the ones on the screen, for you to open. @param {Item} item */
+function earlierComments(item) {
+  const { events, left, next, failed } = earlierOf(item);
+  const fold = h(
+    'details',
+    { data: { fold: 'earlier' } },
+    h('summary', { data: { focus: 'details:earlier' } }, earlierWords(item)),
+    !events && !failed && h('p', { class: 'note' }, 'Loading…'),
+    failed &&
+      h(
+        'p',
+        { class: 'note' },
+        'These could not be loaded. ',
+        h(
+          'button',
+          {
+            data: { focus: 'details:earlier-retry' },
+            onclick: () => retryEarlier(item),
+          },
+          'Try again',
+        ),
+      ),
+    left > 0 &&
+      h(
+        'button',
+        {
+          class: 'btn',
+          data: { focus: 'details:earlier-more' },
+          onclick: showMoreEarlier,
+        },
+        next < left
+          ? `Show ${next} more of the ${left} before these`
+          : `Show the ${left} before these`,
+      ),
+    events?.map((event) => eventBlock(item, event)),
+  );
+  // also when a redraw opens it again, perhaps for a thread that has changed
+  fold.addEventListener('toggle', () => {
+    if (fold.open) loadEarlier(item);
+  });
+  return fold;
 }
 
 /** A description longer than this starts folded, so that the comments stay in sight. */
@@ -298,7 +352,7 @@ function description(item, isMessage) {
       `Description by ${orYou(item.author)}, ${day(item.created_at)}`,
       long && h('span', { class: 'preview' }, plain(text).slice(0, LONG.characters)),
     ),
-    markdown(text, state.status.login),
+    comment(item, text),
   );
 }
 
@@ -342,13 +396,17 @@ function eventBlock(item, event, isNew = false) {
         !own && Boolean(kind) && adjustRule(item, event),
       ),
       event.kind === 'commits' && event.text && commitList(event.text),
-      speech && markdown(event.text, state.status.login),
-      notes.map(codeNote),
+      speech && comment(item, event.text),
+      notes.map((note) => codeNote(item, note)),
       missing > 0 &&
         h('p', { class: 'note' }, `${count(missing, 'more code comment')} on GitHub`),
     ),
   );
 }
+
+/** @param {Item} item @param {string} text */
+const comment = (item, text) =>
+  markdown(text, state.status.login, item.repo.split('/')[0]);
 
 /** @param {Item} item @param {ThreadEvent} event */
 function adjustRule(item, event) {
@@ -378,8 +436,8 @@ const commitList = (titles) =>
     ),
   );
 
-/** @param {import('./types.js').CodeComment} note */
-function codeNote(note) {
+/** @param {Item} item @param {import('./types.js').CodeComment} note */
+function codeNote(item, note) {
   /** @param {string} line */
   const change = (line) => ({ '+': 'p', '-': 'm' })[line[0]];
   return h(
@@ -398,6 +456,6 @@ function codeNote(note) {
           .split('\n')
           .map((line) => h('span', { class: change(line) }, `${line}\n`)),
       ),
-    markdown(note.text, state.status.login),
+    comment(item, note.text),
   );
 }

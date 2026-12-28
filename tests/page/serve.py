@@ -22,7 +22,7 @@ from github_inbox.access import Access, make_ticket
 from github_inbox.engine import Engine
 from github_inbox.github import GitHub
 from github_inbox.inbox import Entry
-from github_inbox.model import Notification, SavedState, Thread, utc_now
+from github_inbox.model import Event, Notification, SavedState, Thread, utc_now
 from github_inbox.server import make_server, mark_build, web_files
 from github_inbox.store import Store
 
@@ -56,7 +56,17 @@ def fill(engine: Engine, start: Line) -> None:
     for thread in threads:
         engine.inbox.add(entry(thread, SavedState(**states.get(thread["id"], {}))))
     engine.inbox.save(*(thread["id"] for thread in threads))
+    save_earlier(engine, start)
     engine.inbox.save_config(login=start["login"], synced_at=utc_now())
+
+
+def save_earlier(engine: Engine, line: Line) -> None:
+    for thread_id, events in cast(
+        dict[str, list[Event]], line.get("earlier", {})
+    ).items():
+        thread = engine.inbox.entry(thread_id)
+        assert thread
+        engine.inbox.save_details(thread_id, thread.thread, events)
 
 
 def add_to_github(fake: FakeGitHub, thread: Thread) -> None:
@@ -74,6 +84,7 @@ def arrive(engine: Engine, fake: FakeGitHub, news: Line) -> None:
         old = inbox.entry(thread["id"])
         inbox.add(entry(thread, old.state if old else SavedState()))
         inbox.save(thread["id"])
+    save_earlier(engine, news)
     if removed := cast(list[str], news.get("removed", [])):
         inbox.remove(*removed)
     inbox.set_status(
@@ -99,6 +110,8 @@ def main() -> None:
         answer({"address": f"{server.origin}/#ticket={make_ticket(access.secret)}"})
         for line in sys.stdin:
             news: Line = json.loads(line)
+            fake.people = news.get("people", fake.people)
+            fake.teams = news.get("teams", fake.teams)
             if "build" in news:  # as after a git pull
                 pages = web_files()
                 newer = b"/* newer */" + pages["/style.css"][0]
@@ -108,7 +121,14 @@ def main() -> None:
                 engine.inbox.touch()
             arrive(engine, fake, news)
             sent = [[method, body] for method, _, body in fake.writes]
-            answer({**engine.view(), "sync_asked": engine._sync_asked, "sent": sent})
+            answer(
+                {
+                    **engine.view(),
+                    "sync_asked": engine._sync_asked,
+                    "sent": sent,
+                    "asked_for_people": fake.asked_for_people,
+                }
+            )
         store.close()
 
 

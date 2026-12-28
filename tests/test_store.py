@@ -34,6 +34,8 @@ class StoreTest(unittest.TestCase):
         again = self.open()
         self.assertEqual(again.all("thread"), {"a": {"n": 3}})
         self.assertEqual(again.all("config"), {"a": "é"})
+        self.assertEqual(again.get("thread", "a"), {"n": 3})
+        self.assertIsNone(again.get("thread", "b"))
 
     def test_writes_are_all_or_nothing(self) -> None:
         store = self.open()

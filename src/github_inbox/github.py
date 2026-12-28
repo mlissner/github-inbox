@@ -12,11 +12,23 @@ from email.utils import parsedate_to_datetime
 from typing import Any, override
 from urllib.parse import urlsplit
 
-from .model import Notification, iso, utc_now
+from .model import Mentionable, Notification, iso, utc_now
 from .programs import find_program
 
 API = os.environ.get("GITHUB_INBOX_API", "https://api.github.com")
 ATTEMPTS = 3
+MAX_PEOPLE_PAGES = 5  # of 100 people, for the suggestions in one repository
+PEOPLE = """
+query($owner: String!, $name: String!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    isPrivate
+    mentionableUsers(first: 100, after: $after) {
+      nodes { login name avatarUrl(size: 64) }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}
+"""
 
 
 class GitHubError(Exception):
@@ -91,7 +103,8 @@ def _message(answer: Any) -> str:
         for error in (errors if isinstance(errors, list) else [])
         if isinstance(error, dict) and error.get("message")
     ]
-    return ": ".join([str(answer.get("message") or ""), *reasons])
+    message = str(answer.get("message") or "")
+    return ": ".join([message, *reasons] if message else reasons)
 
 
 class GitHub:
@@ -168,6 +181,8 @@ class GitHub:
         raise AssertionError("unreachable")
 
     def _note_limit(self, headers: Message) -> None:
+        if headers.get("X-RateLimit-Resource", "core") != "core":
+            return  # GraphQL has a limit of its own
         left = headers.get("X-RateLimit-Remaining", "")
         if left.isdigit():
             self.remaining = int(left)
@@ -243,6 +258,59 @@ class GitHub:
                 return None
             raise
         return bool(found["ignored"] or not found["subscribed"])
+
+    # ---- reading who can be mentioned ----
+
+    def mentionable_people(self, repo: str) -> tuple[list[Mentionable], bool]:
+        """The people GitHub would suggest, and whether the repository is private.
+
+        Only GraphQL has this list, and it has names, which REST gives one by one. In a
+        repository with very many people, this is only the first of them.
+        """
+        owner, name = repo.split("/")
+        found: list[Mentionable] = []
+        private, after = False, None
+        for _ in range(MAX_PEOPLE_PAGES):
+            variables = {"owner": owner, "name": name, "after": after}
+            body = {"query": PEOPLE, "variables": variables}
+            answer = self._request("POST", "/graphql", body)[0]
+            repository = (answer.get("data") or {}).get("repository")
+            if not repository:  # GraphQL reports errors with status 200
+                reason = _message(answer) or "it gave no list of people"
+                raise GitHubError(403, f"GitHub refused: {reason}")
+            private, people = repository["isPrivate"], repository["mentionableUsers"]
+            found += [
+                {
+                    "handle": user["login"],
+                    "name": user["name"] or "",
+                    "avatar": user["avatarUrl"],
+                    "team": False,
+                }
+                for user in people["nodes"]
+                if user
+            ]
+            after = people["pageInfo"]["endCursor"]
+            if not people["pageInfo"]["hasNextPage"]:
+                break
+        return found, private
+
+    def mentionable_teams(self, repo: str, private: bool) -> list[Mentionable]:
+        """The organization's teams that you can see.
+
+        In a private repository, only those with access to it, as GitHub notifies no
+        others.
+        """
+        owner = repo.split("/")[0]
+        path = f"/repos/{repo}/teams" if private else f"/orgs/{owner}/teams"
+        return [
+            {
+                "handle": f"{owner}/{team['slug']}",
+                "name": team["name"],
+                "avatar": "",
+                "team": True,
+            }
+            for team in self.get_all(path)
+        ]
 
     # ---- changing notifications ----
 

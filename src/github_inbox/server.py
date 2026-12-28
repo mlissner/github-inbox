@@ -22,7 +22,8 @@ from typing import Any, override
 from urllib.parse import SplitResult, parse_qs, urlsplit
 
 from .access import Access
-from .engine import Engine
+from .engine import Engine, UnknownRepository
+from .github import GitHubError
 
 HOST = "127.0.0.1"
 MAX_BODY = 2_000_000  # bytes
@@ -195,14 +196,27 @@ class Handler(BaseHTTPRequestHandler):
     def get(self, url: SplitResult) -> Page:
         if url.path.startswith("/api/"):
             self.check_key()
+            if url.path == "/api/people":
+                return self.people(parse_qs(url.query).get("repo", [""])[0])
             if url.path == "/api/state":
                 since = parse_qs(url.query).get("since", [""])[0]
                 known = int(since) if re.fullmatch(r"[0-9]{1,18}", since) else 0
                 view = self.app.engine.view(known, wait=LONG_POLL)
                 return _json({**view, "build": self.app.build}), JSON
+            if url.path == "/api/earlier":
+                thread_id = parse_qs(url.query).get("id", [""])[0]
+                return _json(self.app.engine.earlier(thread_id)), JSON
         elif page := self.app.pages.get(url.path):
             return page
         raise Refused(404, "There is nothing here.")
+
+    def people(self, repo: str) -> Page:
+        try:
+            return _json(self.app.engine.people(repo)), JSON
+        except UnknownRepository:
+            raise Refused(404, "This repository isn't in the inbox.") from None
+        except GitHubError as e:
+            raise Refused(502, str(e)) from None
 
     def post(self, url: SplitResult) -> Page:
         if url.path == "/api/session":

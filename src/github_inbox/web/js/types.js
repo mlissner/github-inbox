@@ -26,6 +26,11 @@
  * @property {number} commit_count
  * @property {boolean} context Older, and never a reason to notify.
  *
+ * @typedef {object} Earlier The older comments and reviews that a thread leaves out.
+ * @property {number} count
+ * @property {number} bots How many of them are by bots.
+ * @property {string} last_at They belong before anything later than this.
+ *
  * @typedef {object} Pull
  * @property {boolean} review_requested From you, and still open.
  * @property {string[]} reviewers
@@ -56,7 +61,8 @@
  * @property {string[]} assignees
  * @property {number} comment_count
  * @property {ThreadEvent[]} events Oldest first.
- * @property {number} omitted_events
+ * @property {number} omitted_events Other recent events that are left out.
+ * @property {Earlier} earlier
  * @property {Pull | null} pull
  *
  * @typedef {object} Mark What you did with a thread. model.py calls it State.
@@ -105,6 +111,12 @@
  *
  * @typedef {{undo: number, states: Record<string, Mark>}} Acted The answer to an action.
  * @typedef {{version: number, reply: Reply | null}} Replied The answer to a change to a reply.
+ *
+ * @typedef {object} Mentionable A person or team that a comment can mention.
+ * @property {string} handle What follows the @: a login, or organization/team.
+ * @property {string} name May be ''.
+ * @property {string} avatar May be ''.
+ * @property {boolean} team
  *
  * What follows is the page's own.
  *

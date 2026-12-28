@@ -54,6 +54,8 @@ The inbox has three sections, and **All** shows them together:
 - **Your threads**: other activity in threads that you opened, joined or are assigned to.
 - **Watching**: everything else in your repositories.
 
+An open thread shows its description and the activity of the last 14 days. If there are older comments, a line at their place says how many. Click it to read them there. This doesn't use up any of your GitHub request limit.
+
 What you can do with a thread:
 
 - **Done** takes it out of the inbox until something new happens.
@@ -62,7 +64,7 @@ What you can do with a thread:
 
 In an issue or pull request, the box below the thread lets you:
 
-- **Comment**, in Markdown. <kbd>r</kbd> goes to the box, and <kbd>Ctrl</kbd> or <kbd>⌘</kbd> with <kbd>Enter</kbd> sends.
+- **Comment**, in Markdown. <kbd>r</kbd> goes to the box, and <kbd>Ctrl</kbd> or <kbd>⌘</kbd> with <kbd>Enter</kbd> sends. Type `@` for a list of people and teams to mention, found by username or name.
 - **Close** it, or **Reopen** it. An issue closes as completed or as not planned. If there is text in the box, it is posted first.
 
 These are posted on GitHub under your name, about eight seconds after you ask, so you can still press Undo. What you type is saved as a draft until you send it.
@@ -120,6 +122,7 @@ Set `GITHUB_INBOX_DATA` to use another folder. On Windows, choose one that other
 - **The page says it isn't signed in**: run `github-inbox` again, which opens a page that is. You need to do this for each browser, and in any page left open when you stop the app and start it again.
 - **"You may not have permission for this"**: your GitHub account can't do that in this repository. Closing someone else's issue, for example, needs at least the triage role there. The text after it is GitHub's own explanation.
 - **"GitHub didn't confirm your comment"**: the connection dropped before GitHub answered, so the comment may be there. Look at the thread. If you send the comment again, the app first checks whether it arrived.
+- **Teams are missing from the `@` list**: your login may not be allowed to see them. Run `gh auth refresh -s read:org`, then start the app again. You can still type a team's name yourself.
 - **"Port 8417 can't be used"**: another program has it. Choose another with `--port`.
 - **The app didn't restart after a `git pull`**: it only does when the pull changed the app itself, and when it runs from that clone. If the terminal says that the update needs a full restart, press Ctrl+C and start it again.
 - **A row shows only a title and a reason**: GitHub gives no more than that for some kinds of notification, such as discussions, and for threads your login can't read. Open it on GitHub for the rest.

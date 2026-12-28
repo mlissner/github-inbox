@@ -18,6 +18,7 @@ import {
   write,
 } from './replies.js';
 import { state, threadOf } from './state.js';
+import { closeSuggestions, setUpSuggestions } from './suggestions.js';
 import { kindWord } from './words.js';
 
 const MAX_LENGTH = 65536; // what GitHub takes
@@ -82,8 +83,12 @@ export function drawReply() {
   const reply = replyTo(item.id);
   const busy = reply.stage !== 'draft';
   const hasText = reply.text.trim() !== '';
-  if (box.value !== reply.text) box.value = reply.text;
+  if (box.value !== reply.text) {
+    box.value = reply.text;
+    closeSuggestions();
+  }
   box.readOnly = busy;
+  if (busy) closeSuggestions();
   // only when it changes, as a screen reader reads it out each time
   if (problem.textContent !== reply.problem) problem.textContent = reply.problem;
   progress.textContent = busy ? doing(reply) : '';
@@ -136,7 +141,7 @@ export function drawUnsent() {
 export function setUpReply() {
   $('reply').append(
     problem,
-    box,
+    h('div', { class: 'write' }, setUpSuggestions(box), box),
     h('div', { class: 'row-end' }, progress, undo, moveButton, sendButton),
   );
   $('reply').addEventListener('submit', (event) => {

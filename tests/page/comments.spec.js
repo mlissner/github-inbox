@@ -138,12 +138,32 @@ test('ordinary Markdown looks right', async ({ app }) => {
     ].join('\n\n'),
   );
   await expect(shown.locator('mark')).toHaveCount(1);
+  await expect(shown.locator('a.mention')).toHaveText([`@${ME}-too`]);
   await expect(shown.getByRole('checkbox', { name: 'Finished' })).toBeDisabled();
   await expect(shown.getByRole('checkbox', { name: 'To do' })).not.toBeChecked();
   await expect(shown.getByRole('cell', { name: '2' })).toBeVisible();
   await expect(shown.locator('pre code')).toHaveText('let a = "<b>";\n');
   await expect(shown.locator('br')).toHaveCount(1);
   await expect(shown.locator('del')).toHaveText('old');
+});
+
+test('people and teams are linked where they are mentioned', async ({ app }) => {
+  const shown = await read(
+    app,
+    [
+      `Thanks @ben-okafor, @Cleo-Park. And @acme/maps, not @types/node.`,
+      `\`@decorator\` me@ben-okafor.example [@ana-lopez](https://example.com) @${ME}`,
+    ].join('\n\n'),
+  );
+  const links = await shown
+    .locator('a.mention')
+    .evaluateAll((found) => found.map((a) => [a.textContent, a.getAttribute('href')]));
+  expect(links).toEqual([
+    ['@ben-okafor', 'https://github.com/ben-okafor'],
+    ['@Cleo-Park', 'https://github.com/Cleo-Park'],
+    ['@acme/maps', 'https://github.com/orgs/acme/teams/maps'],
+  ]);
+  await expect(shown.locator('mark')).toHaveText(`@${ME}`);
 });
 
 test('names and titles are only ever text', async ({ app }) => {

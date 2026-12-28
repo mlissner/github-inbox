@@ -6,6 +6,7 @@ import {
   alsoHappened,
   count,
   deed,
+  earlierWords,
   leadOf,
   plain,
 } from '../../src/github_inbox/web/js/words.js';
@@ -31,6 +32,18 @@ const also = (more) => {
     judge(item({ relations: ['author'], ...more }), mark(), rules, ME, NOW),
   );
 };
+
+test('what is left out says how much of it is by bots', () => {
+  /** @param {number} count @param {number} bots @param {Item['kind']} [kind] */
+  const words = (count, bots, kind = 'issue') =>
+    earlierWords(item({ kind, earlier: { count, bots, last_at: T1 } }));
+  assert.equal(words(1, 0), '1 earlier comment');
+  assert.equal(words(12, 0), '12 earlier comments');
+  assert.equal(words(12, 3, 'pull'), '12 earlier comments and reviews, 3 by bots');
+  assert.equal(words(2, 1), '2 earlier comments, 1 by a bot');
+  assert.equal(words(1, 1, 'pull'), '1 earlier comment or review, by a bot');
+  assert.equal(words(2, 2), '2 earlier comments, all by bots');
+});
 
 test('a mention explains a thread better than a newer comment', () => {
   const best = lead([

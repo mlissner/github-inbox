@@ -65,6 +65,17 @@ class Event(TypedDict):
     )
 
 
+class Earlier(TypedDict):
+    """The older comments and reviews that a thread leaves out.
+
+    They are saved apart from the thread, and the page asks for them when you want them.
+    """
+
+    count: int
+    bots: int  # how many of them are by bots
+    last_at: str  # when the newest was written: they belong before anything later
+
+
 class Checks(TypedDict):
     state: Literal["passing", "failing", "running"]
     failed: list[str]
@@ -106,7 +117,8 @@ class Thread(TypedDict):
     assignees: list[str]
     comment_count: int
     events: list[Event]
-    omitted_events: int
+    omitted_events: int  # other recent events that are left out, only counted
+    earlier: Earlier
     pull: Pull | None
 
 
@@ -131,6 +143,15 @@ class ReplyView(TypedDict):
     problem: str
 
 
+class Mentionable(TypedDict):
+    """A person or team that a comment can mention."""
+
+    handle: str  # what follows the @: a login, or organization/team
+    name: str
+    avatar: str
+    team: bool
+
+
 class Rules(TypedDict):
     defaults: dict[str, str]
     repos: dict[str, dict[str, str]]
@@ -151,6 +172,14 @@ def make_event(kind: str, actor: str, at: str, text: str = "", url: str = "") ->
         "code_comment_count": 0,
         "commit_count": 0,
         "context": False,
+    }
+
+
+def describe_earlier(events: list[Event]) -> Earlier:
+    return {
+        "count": len(events),
+        "bots": sum(event["bot"] for event in events),
+        "last_at": max((event["at"] for event in events), default=""),
     }
 
 

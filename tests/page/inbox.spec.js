@@ -199,6 +199,7 @@ test.describe('acting', () => {
       ['In three days', 'Sun, Dec 27'],
       ['In seven days', 'Thu, Dec 31'],
       ['Next week', 'Mon, Dec 28'],
+      ['In two weeks', 'Thu, Jan 7'],
       ['In one month', 'Sun, Jan 24'],
     ]) {
       await expect(menu.getByRole('button', { name: label })).toContainText(time);
@@ -456,6 +457,24 @@ test.describe('columns', () => {
     await expect.poll(width).toBeCloseTo(after, 0);
     await sidebar.dblclick();
     await expect.poll(width).toBe(before);
+  });
+
+  test('a narrow list shows every section, and no row hides under them', async ({
+    app,
+  }) => {
+    await app.page.setViewportSize({ width: 900, height: 420 });
+    await app.open();
+    await app.page.getByRole('button', { name: 'All' }).click();
+    await app.opener(LABELS).click();
+    const sections = app.list.getByRole('group', { name: 'Inbox sections' });
+    for (const section of await sections.getByRole('button').all())
+      await expect(section).toBeInViewport({ ratio: 1 });
+    expect(await sections.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    for (let i = 0; i < 6; i++) await app.page.keyboard.press('j');
+    for (let i = 0; i < 6; i++) await app.page.keyboard.press('k');
+    const top = await app.page.locator('#top').boundingBox();
+    const row = await app.page.locator('.row.sel').boundingBox();
+    expect(row?.y).toBeGreaterThanOrEqual((top?.y ?? 0) + (top?.height ?? Infinity));
   });
 
   test('dividers move with the arrow keys', async ({ app }) => {

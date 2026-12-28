@@ -41,6 +41,9 @@ class FakeGitHub:
         self.unconfirmed: set[str] = set()  # methods to obey, but answer with an error
         self.lost: set[str] = set()  # methods to answer with an error, and do nothing
         self.gets: list[str] = []
+        self.people: dict[str, str] = {}  # names by login, for every repository
+        self.teams: dict[str, dict[str, str]] = {}  # names by slug, by path
+        self.asked_for_people = 0
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -152,11 +155,18 @@ class FakeGitHub:
             return self.fail or 403, {"message": "refused"}
         if method in self.lost:
             return 502, {"message": "Bad Gateway"}
+        if path == "/graphql":
+            return 200, self.mentionable(body["variables"])
         if method != "GET":
             self.writes.append((method, path, body))
         else:
             self.gets.append(path)
         parts = path.strip("/").split("/")
+        if parts[-1] == "teams":
+            if path not in self.teams:
+                return 404, {"message": "Not Found"}
+            teams = self.teams[path].items()
+            return 200, [{"slug": slug, "name": name} for slug, name in teams]
         if path == "/user":
             return 200, {"login": ME, "name": "Sam Reader"}
         if path == "/notifications":
@@ -266,6 +276,34 @@ class FakeGitHub:
                 return self.set_state(f"{repo}/{rest[1]}", body)
             return 200, issue
         return 404, {"message": "Not Found"}
+
+    def mentionable(self, variables: Raw) -> Raw:
+        """GraphQL's answer to who can be mentioned in a repository."""
+        self.asked_for_people += 1
+        repo = f"{variables['owner']}/{variables['name']}"
+        notes = self.notes.values()
+        if all(note["repository"]["full_name"] != repo for note in notes):
+            problem = {"type": "NOT_FOUND", "message": "Could not resolve it."}
+            return {"data": {"repository": None}, "errors": [problem]}
+        start = int(variables["after"] or 0)
+        end = start + 100
+        nodes = [
+            {
+                "login": login,
+                "name": name or None,
+                "avatarUrl": user(login)["avatar_url"],
+            }
+            for login, name in list(self.people.items())[start:end]
+        ]
+        more = end < len(self.people)
+        users = {
+            "nodes": nodes,
+            "pageInfo": {"hasNextPage": more, "endCursor": str(end)},
+        }
+        private = f"/repos/{repo}/teams" in self.teams
+        return {
+            "data": {"repository": {"isPrivate": private, "mentionableUsers": users}}
+        }
 
     def comments(
         self, key: str, method: str, query: dict[str, list[str]], body: Any

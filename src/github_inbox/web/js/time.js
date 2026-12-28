@@ -61,6 +61,7 @@ export function snoozeTimes(now = new Date()) {
     ['In three days', inDays(3)],
     ['In seven days', inDays(7)],
     ['Next week', inDays(toMonday)],
+    ['In two weeks', inDays(14)],
     ['In one month', new Date(year, month + 1, Math.min(date, lastOfNextMonth), 8)],
   ];
 }

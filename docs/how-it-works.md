@@ -15,6 +15,7 @@ GitHub's API
  engine.py   syncs, sends changes and fetches details
      │       sync.py decides what changed on which side
      │       replies.py sends comments, closes and reopens
+     │       people.py finds whom you can mention
      │
  inbox.py    holds the threads, what you did with them, and your rules
      │       store.py saves it all in one SQLite file
@@ -36,6 +37,12 @@ GitHub's notifications list says little: a title, a reason and a time. For each 
 - **Checking for changes** uses a conditional request, which GitHub doesn't count against your hourly limit when nothing has changed. The app never asks more often than GitHub's `X-Poll-Interval` header allows. It also does a full sync every five minutes, in case that check misses something.
 - **Limits**: background loading stops when fewer than 300 requests are left in the hour, because your other tools share the same limit.
 - **Other kinds of notification**: failed workflow runs, releases and commits get their details from their own endpoints. For the rest, such as discussions, the row has only the title and reason.
+
+### Comments that are left out
+
+A thread shows the activity of the last 14 days, at most 60 events, and the last comment before that. Older comments and reviews are behind a line that says how many there are, at their place in the conversation. Without any, there is no such line.
+
+Opening it takes no request to GitHub. The timeline has to be read from its start anyway, since GitHub lists it oldest first, so the app has already seen these comments. It saves them apart from the thread (`earlier` in the SQLite file), and the page asks for them with `GET /api/earlier`. The count and the comments come from the same read, so they agree. Threads saved by a version of the app that didn't do this get their line the next time their details are fetched, for example when you open them.
 
 ## Syncing both ways
 
@@ -98,6 +105,15 @@ A pull request has these addresses too. A change to this code must keep these ru
 5. **A redirect isn't followed for a change.** Python would repeat the request as a GET, and its answer would look like success.
 
 The page keeps the text box out of its redraws, so news from GitHub doesn't disturb your typing. It sends the draft to the server half a second after you stop typing, and when you leave the page.
+
+### Suggesting whom to mention
+
+Typing `@` lists the people in the thread first, from what the page already has. The others come from `GET /api/people`, which makes the app ask GitHub at the first `@` in a repository. `people.py` then keeps the answer in memory for a day, so a day of writing in one repository takes two or three requests:
+
+- **People** come from GraphQL's `mentionableUsers`. This is the app's only use of GraphQL, because REST has no such list and gives names only one person at a time. GraphQL has a request limit of its own, so it is kept out of the count that background loading goes by. The app reads at most 500 people.
+- **Teams** come from the organization, or for a private repository from the repository, because GitHub notifies only teams that can read it. If the login may not see them, they are left out.
+
+A mention needs nothing special when it is sent: GitHub finds it in the text.
 
 ## Keeping it private
 

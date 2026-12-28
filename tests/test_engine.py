@@ -5,8 +5,8 @@ from operator import itemgetter
 from typing import Any
 from unittest import mock
 
-from fake_github import at
-from support import ONE, SEVEN, TWO, EngineTest
+from fake_github import at, said
+from support import NOON, ONE, SEVEN, TWO, EngineTest, event
 
 from github_inbox import engine as engine_module
 from github_inbox.github import GitHubError
@@ -190,6 +190,38 @@ class FromGitHub(EngineTest):
             self.sync()
         self.assertEqual(self.thread(ONE)["title"], "Map labels overlap at low zoom")
         self.assertFalse(self.thread(ONE)["loading"])
+
+    def test_earlier_comments_cost_no_request(self) -> None:
+        self.gh.timelines["acme/atlas/1"] = [
+            said("ana-lopez", "first", at(days=40)),
+            said("ana-lopez", "context", at(days=30)),
+            said("ben-okafor", "new", at(minutes=5)),
+        ]
+        self.sync()
+        self.restart()
+        requests = len(self.gh.requests)
+        found = self.engine.earlier(ONE)["events"]
+        self.assertEqual([e["text"] for e in found], ["first"])
+        self.assertEqual(self.thread(ONE)["earlier"]["count"], 1)
+        self.assertEqual(len(self.gh.requests), requests)
+
+        self.gh.timelines["acme/atlas/1"].clear()  # they were deleted on GitHub
+        self.fetch(ONE)
+        self.assertEqual(self.engine.earlier(ONE), {"events": []})
+
+    def test_earlier_comments_go_with_their_thread(self) -> None:
+        self.sync()
+        self.engine.inbox.save_details(ONE, self.thread(ONE), [event(NOON)])
+        self.engine.inbox.remove(ONE)
+        self.assertEqual(self.store.all("earlier"), {})
+
+    def test_threads_saved_before_there_were_earlier_comments(self) -> None:
+        self.sync()
+        raw = self.store.get("thread", ONE)
+        del raw["thread"]["earlier"]
+        self.store.write(("thread", ONE, raw))
+        self.restart()
+        self.assertEqual(self.thread(ONE)["earlier"]["count"], 0)
 
     def test_few_requests_left(self) -> None:
         self.engine.sync()
