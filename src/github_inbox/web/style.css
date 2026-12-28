@@ -833,6 +833,23 @@ aside summary {
   font-size: 14px;
   color: var(--soft);
 }
+/* the start of a long description, while it is folded */
+aside .preview {
+  display: -webkit-box;
+  margin-top: 6px;
+  overflow: hidden;
+  color: var(--dim);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+aside details[open] .preview {
+  display: none;
+}
+aside details + .ev {
+  border-top: 1px solid var(--line);
+}
 aside details .ev {
   padding-inline: 0;
 }
