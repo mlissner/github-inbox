@@ -106,6 +106,12 @@
  * @typedef {{undo: number, states: Record<string, Mark>}} Acted The answer to an action.
  * @typedef {{version: number, reply: Reply | null}} Replied The answer to a change to a reply.
  *
+ * @typedef {object} Mentionable A person or team that a comment can mention.
+ * @property {string} handle What follows the @: a login, or organization/team.
+ * @property {string} name May be ''.
+ * @property {string} avatar May be ''.
+ * @property {boolean} team
+ *
  * What follows is the page's own.
  *
  * @typedef {{event: ThreadEvent, kind: string | null}} Hit An event and the rule that let it in.

@@ -131,6 +131,15 @@ class ReplyView(TypedDict):
     problem: str
 
 
+class Mentionable(TypedDict):
+    """A person or team that a comment can mention."""
+
+    handle: str  # what follows the @: a login, or organization/team
+    name: str
+    avatar: str
+    team: bool
+
+
 class Rules(TypedDict):
     defaults: dict[str, str]
     repos: dict[str, dict[str, str]]

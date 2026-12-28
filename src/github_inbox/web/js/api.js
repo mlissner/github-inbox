@@ -106,3 +106,11 @@ export const changesSince = (version, signal) =>
   request(`state?since=${version}`, {
     signal: AbortSignal.any([signal, AbortSignal.timeout(SILENCE)]),
   });
+
+/**
+ * Who can be mentioned in a repository. The app asks GitHub at most once a day.
+ *
+ * @param {string} repo
+ * @returns {Promise<{people: import('./types.js').Mentionable[]}>}
+ */
+export const peopleIn = (repo) => request(`people?repo=${encodeURIComponent(repo)}`);

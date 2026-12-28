@@ -189,6 +189,23 @@ class ServerTest(unittest.TestCase):
             with self.subTest(body=bad):
                 self.assertEqual(self.status("POST", "/api/session", origin, bad), 403)
 
+    def test_who_can_be_mentioned(self) -> None:
+        for query, expected in (
+            ("?repo=acme%2Fatlas", 200),
+            ("?repo=acme%2Fsecret", 404),  # not in the inbox, so GitHub isn't asked
+            ("?repo=..%2F..%2Fuser", 404),
+            ("", 404),
+        ):
+            with self.subTest(query=query):
+                self.assertEqual(self.status("GET", f"/api/people{query}"), expected)
+        path, stranger = "/api/people?repo=acme/atlas", {"Origin": self.origin}
+        self.assertEqual(self.status("GET", path, stranger), 403)
+        failure = github.GitHubError(0, "GitHub could not be reached.")
+        with mock.patch.object(self.engine, "people", side_effect=failure):
+            status, _, body = self.ask("GET", path)
+        self.assertEqual(status, 502)
+        self.assertIn("could not be reached", json.loads(body)["error"])
+
     def test_other_host_names_are_refused(self) -> None:
         """A website can point its own name here, but the browser still sends it."""
         for host in (
