@@ -228,7 +228,7 @@ function drawPane(top) {
 /* ---------- acting on threads ---------- */
 const sending = new Map(); // threads with a change on its way: what the server says about them is out of date
 async function post(path, body = {}) {
-  const r = await fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error(r.status);
 }
 let chain = Promise.resolve();
@@ -407,12 +407,14 @@ function take(d) {
   for (;;) {
     let d;
     try {
-      const r = await fetch('/api/state?since=' + version);
+      const r = await api('state?since=' + version);
       if (!r.ok) throw new Error(r.status);
       d = await r.json();
-    } catch {
+    } catch (e) {
       S.meta ||= { me: '', at: '', repos: [] };
-      S.warn = 'GitHub inbox has stopped. Start it again from your terminal with “github-inbox”, and this page will reconnect.'; drawFresh();
+      S.warn = e.signedOut ? 'This page isn’t signed in. Run “github-inbox” in your terminal, which opens it signed in.'
+        : 'GitHub inbox has stopped. Start it again from your terminal with “github-inbox”, and this page will reconnect.';
+      drawFresh();
       await wait(3000); continue;
     }
     take(d);
