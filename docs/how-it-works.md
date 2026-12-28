@@ -76,7 +76,7 @@ Some choices here aren't obvious:
 - **Unsubscribe ignores the thread and doesn't delete the subscription.** In a repository you watch, a thread without a subscription still notifies you. An ignored one doesn't, until you comment or someone mentions you.
 - **Snooze, unread and rules stay here.** GitHub's API can't snooze a thread or mark it unread. Rules only hide threads: marking them done on GitHub would lose them everywhere because of a display setting.
 - **Unsubscribing on GitHub shows up late.** The notifications list doesn't include subscriptions, and asking takes one request per thread. The app asks about each thread every 12 hours.
-- **Changes wait eight seconds**, so that Undo can cancel them before GitHub hears about them. Changes still waiting when you stop the app are sent then. If you undo after a thread was marked done on GitHub, it returns to this inbox only.
+- **Changes wait five seconds**, so that Undo can cancel them before GitHub hears about them. (`UNDO_SECONDS` is half a second more, for a click at the last moment.) Changes still waiting when you stop the app are sent then. If you undo after a thread was marked done on GitHub, it returns to this inbox only.
 - **GitHub's list can lag behind a change.** For two minutes after sending one, the app doesn't take a contradiction in the list as a new change made on GitHub.
 
 ### Rules that must hold
@@ -95,7 +95,7 @@ Other people see these, and a comment can't be taken back once it has emailed th
 Each issue or pull request has at most one reply, saved from the first letter you type. It has a stage:
 
 - **draft**: you are writing it, or it couldn't be sent
-- **waiting**: you sent it, and can undo that for eight seconds
+- **waiting**: you sent it, and can undo that for five seconds
 - **sending**: GitHub is being asked
 
 When GitHub has it, the reply is deleted. If anything goes wrong, it becomes a draft again with the problem beside it, and only you can send it again.
@@ -112,6 +112,10 @@ A pull request has these addresses too. A change to this code must keep these ru
 3. **Nothing is sent long after you asked.** If the app stops before a reply is sent, it is a draft the next time, because hours later it may be out of place.
 4. **A comment goes before the closing that comes with it**, as on GitHub. If only the closing fails, only the closing is left to try again.
 5. **A redirect isn't followed for a change.** Python would repeat the request as a GET, and its answer would look like success.
+
+The page doesn't make you wait for any of this. `outcome.js` works out what a reply will make of its thread, and the page shows that instead: at once for a closing, so that the thread leaves the list, and after a second for the rest. What GitHub last said about the thread is kept beside it, so when a reply is undone or fails, the thread is back as it was. This follows from the replies that the server has, so it survives loading the page again.
+
+You can go on typing while a comment is on its way. That text is saved apart from it, as `next`, and isn't sent. If the comment comes back, the box shows both. Closing just after commenting joins the two into one reply, and the time to undo starts again.
 
 The page keeps the text box out of its redraws, so news from GitHub doesn't disturb your typing. It sends the draft to the server half a second after you stop typing, and when you leave the page.
 

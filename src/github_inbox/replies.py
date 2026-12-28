@@ -57,15 +57,23 @@ class Replies:
 
     # ---- what the page asks for ----
 
-    def save_draft(self, thread_id: str, text: str) -> None:
-        """Keep a text to go on with later. Without text, the draft is deleted."""
+    def save_draft(self, thread_id: str, text: str, is_next: bool = False) -> None:
+        """Keep a text to go on with later. Without text, the draft is deleted.
+
+        `is_next`: it was written after the reply was sent, so it doesn't replace that
+        one. This holds even if the reply has come back since, as the page may not know.
+        """
         with self.inbox.changed:
             self._check(thread_id, text)
             reply = self.inbox.replies.get(thread_id, Reply())
-            if reply.stage != "draft" or (text and text == reply.text):
+            if is_next:
+                new = replace(reply, next=text)
+            elif reply.stage != "draft":
                 return
-            draft = replace(reply, text=text) if text else None
-            self.inbox.save_reply(thread_id, draft)
+            else:
+                new = replace(reply, text=text, next="") if text else Reply()
+            if new != reply:
+                self.inbox.save_reply(thread_id, None if new == Reply() else new)
 
     def send_at(self, at: float, thread_id: str, text: str, move: Move) -> None:
         with self.inbox.changed:
@@ -76,9 +84,13 @@ class Replies:
             if not text and not move:
                 raise ValueError("nothing to send")
             reply = self.inbox.replies.get(thread_id, Reply())
-            if reply.stage != "draft":
+            if reply.stage == "waiting" and move and not (reply.move or text):
+                text = reply.text  # a comment, and then the button to close
+            elif reply.stage != "draft":
                 return  # asked twice
-            reply = replace(reply, text=text, move=move, stage="waiting", problem="")
+            else:
+                reply = replace(reply, next="", problem="")
+            reply = replace(reply, text=text, move=move, stage="waiting")
             self._due[thread_id] = at
             self.inbox.save_reply(thread_id, reply)
 
@@ -148,7 +160,8 @@ class Replies:
             if reply.move:
                 self._move(entry, reply.move)
             with self.inbox.changed:
-                self.inbox.save_reply(thread_id, None)
+                left = Reply(next=self.inbox.replies[thread_id].next)
+                self.inbox.save_reply(thread_id, left if left.next else None)
         except Exception as error:
             if not isinstance(error, GitHubError | Unsent | Unconfirmed):
                 traceback.print_exc()
@@ -216,7 +229,18 @@ class Replies:
         at = issue.get("closed_at") or issue["updated_at"]
         event = make_event(kind, self.inbox.login, at, url=issue["html_url"])
         with self.inbox.changed:
+            self._save(entry.thread["id"], move="")
             entry.thread["state"] = state_of(issue)
+            if move != "reopen":
+                # It is dealt with: no snooze or review request keeps it in the inbox.
+                entry.thread["pull"] = None
+                entry.state = replace(
+                    entry.state,
+                    snoozed_until="",
+                    snoozed_at="",
+                    returned_at="",
+                    keep_unread=False,
+                )
             self._show(entry, event)
 
     def _show(self, entry: Entry, event: Event) -> None:
@@ -237,7 +261,7 @@ class Replies:
     def _back_to_draft(self, thread_id: str, problem: str = "") -> None:
         with self.inbox.changed:
             reply = self._save(thread_id, stage="draft", move="", problem=problem)
-            if not reply.text and not problem:
+            if not (reply.text or reply.next or problem):
                 self.inbox.save_reply(thread_id, None)
 
     # ---- in words ----

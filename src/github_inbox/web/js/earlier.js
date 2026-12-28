@@ -32,10 +32,11 @@ export function earlierOf({ id }) {
  * Gets them, unless they are here. A thread that changed has a new item, and may leave out
  * others than before. Those from before stay on the screen until the new ones are here.
  *
- * @param {Item} item
+ * @param {{id: string}} thread
  */
-export async function loadEarlier(item) {
-  if (loaded?.item === item || state.items.get(item.id) !== item) return;
+export async function loadEarlier({ id }) {
+  const item = state.items.get(id);
+  if (!item || loaded?.item === item) return;
   const old = loaded?.item.id === item.id ? loaded : undefined;
   /** @type {Loaded} */
   const mine = {

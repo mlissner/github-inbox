@@ -85,9 +85,14 @@
  *
  * @typedef {object} Reply What you are saying in a thread. model.py calls it ReplyView.
  * @property {string} text
+ * @property {string} next What you wrote after sending that text.
  * @property {Move} move What it does besides commenting.
  * @property {'draft' | 'waiting' | 'sending'} stage It waits so that you can undo it.
  * @property {string} problem Why it wasn't sent.
+ *
+ * @typedef {object} Sent A reply that the server is holding for Undo or sending.
+ * @property {string} at When, or the time of the latest event if that is later.
+ * @property {boolean} shown Whether the page already shows it as done.
  *
  * @typedef {Record<string, string>} Levels A level for some of the kinds of activity.
  * @typedef {{defaults: Levels, repos: Record<string, Levels>}} Rules

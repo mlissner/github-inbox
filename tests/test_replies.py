@@ -83,7 +83,7 @@ class Sending(ReplyTest):
         answer = self.engine.take_back_reply(ONE)
         self.assertEqual(
             answer["reply"],
-            {"text": TEXT, "move": "", "stage": "draft", "problem": ""},
+            {"text": TEXT, "next": "", "move": "", "stage": "draft", "problem": ""},
         )
         self.assertFalse(self.engine.replies.waiting())
         self.engine.replies.send_due(everything=True)
@@ -108,6 +108,30 @@ class Sending(ReplyTest):
         self.engine.replies.send_due()
         self.engine.replies.send_due(everything=True)
         self.assertEqual(self.said(), [TEXT])
+
+    def test_closing_right_after_a_comment_sends_both(self) -> None:
+        self.sync()
+        self.engine.send_reply(ONE, TEXT, "")
+        self.engine.send_reply(ONE, "", "completed")
+        self.engine.send_reply(ONE, "", "not_planned")  # too much
+        self.engine.replies.send_due(everything=True)
+        self.assertEqual(self.said(), [TEXT])
+        self.assertEqual(self.thread(ONE)["state"], "closed")
+
+    def test_closing_ends_what_keeps_a_thread_in_the_inbox(self) -> None:
+        self.sync()
+        entry = self.entry(TWO)
+        entry.state = engine_module.replace(
+            entry.state,
+            snoozed_until=at(days=1),
+            snoozed_at=at(days=1),
+            keep_unread=True,
+        )
+        self.send(TWO, move="close")
+        entry = self.entry(TWO)
+        self.assertEqual((entry.state.snoozed_until, entry.state.snoozed_at), ("", ""))
+        self.assertFalse(entry.state.keep_unread)
+        self.assertIsNone(entry.thread["pull"])
 
     def test_the_running_app_sends_when_it_is_time(self) -> None:
         self.sync()
@@ -302,6 +326,33 @@ class Keeping(ReplyTest):
         self.engine.save_draft(ONE, "")
         self.engine.replies.send_due()
         self.assertEqual(self.said(), [TEXT])
+
+    def test_what_you_write_next_waits_for_you(self) -> None:
+        self.sync()
+        self.engine.send_reply(ONE, TEXT, "")
+        self.engine.save_draft(ONE, "And", is_next=True)
+        self.engine.replies.send_due(everything=True)
+        self.assertEqual(self.said(), [TEXT])
+        reply = self.reply(ONE)
+        self.assertEqual((reply["text"], reply["next"]), ("", "And"))
+        self.engine.save_draft(ONE, "And more", is_next=True)
+        self.restart()
+        self.assertEqual(self.reply(ONE)["next"], "And more")
+        self.engine.save_draft(ONE, "", is_next=True)
+        self.assertIsNone(self.reply(ONE))
+
+    def test_a_failure_keeps_both_texts(self) -> None:
+        self.sync()
+        self.gh.refuse = {"POST"}
+        self.engine.send_reply(ONE, TEXT, "")
+        self.engine.save_draft(ONE, "And", is_next=True)
+        self.engine.replies.send_due(everything=True)
+        reply = self.reply(ONE)
+        self.assertEqual((reply["text"], reply["next"]), (TEXT, "And"))
+        # the page shows them as one, and sends or saves that
+        self.engine.save_draft(ONE, f"{TEXT}\n\nAnd")
+        reply = self.reply(ONE)
+        self.assertEqual((reply["text"], reply["next"]), (f"{TEXT}\n\nAnd", ""))
 
     def test_editing_keeps_the_warning(self) -> None:
         self.sync()

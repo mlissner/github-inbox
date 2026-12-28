@@ -6,18 +6,21 @@
  *
  * @import {Item, Move} from './types.js'
  */
-import { openThread } from './actions.js';
-import { $, h } from './dom.js';
+import { openNext, openThread } from './actions.js';
+import { $, focusOn, h } from './dom.js';
 import { openCloseMenu } from './menus.js';
 import {
-  doing,
+  canStillMove,
+  inBox,
+  isSent,
+  progressOf,
   replyTo,
   saveDraftsNow,
   sendReply,
   takeBack,
   write,
 } from './replies.js';
-import { state, threadOf } from './state.js';
+import { listed, state, threadOf } from './state.js';
 import { closeSuggestions, setUpSuggestions } from './suggestions.js';
 import { kindWord } from './words.js';
 
@@ -47,12 +50,26 @@ const sendButton = h('button', { type: 'submit', class: 'btn main' }, 'Comment')
 
 /** @param {Move} how */
 function send(how) {
-  sendReply(state.openId, how);
+  const id = state.openId;
+  const ids = () => listed().map((thread) => thread.item.id);
+  const order = ids();
+  let left = false;
+  sendReply(id, how, () => {
+    if (left && ids().includes(id)) openThread(id);
+  });
+  left = how !== '' && order.includes(id) && !ids().includes(id);
+  if (left) {
+    openNext(order, [id]);
+    // not on the button, or the next press would close the next thread
+    focusOn('details:title');
+  }
   // the button is now disabled; from here, no key is a shortcut by accident
-  box.focus({ preventScroll: true });
+  else box.focus({ preventScroll: true });
 }
 
-function move() {
+/** @param {MouseEvent} event */
+function move(event) {
+  if (event.detail > 1) return; // a double-click must not close the next thread too
   const item = threadOf(state.openId)?.item;
   if (!item) return;
   if (!isOpen(item)) send('reopen');
@@ -81,28 +98,32 @@ export function drawReply() {
     return;
   }
   const reply = replyTo(item.id);
-  const busy = reply.stage !== 'draft';
-  const hasText = reply.text.trim() !== '';
-  if (box.value !== reply.text) {
-    box.value = reply.text;
+  const sent = isSent(reply);
+  // for a moment the box holds what is being sent; then it is free for the next comment
+  const busy = sent && !state.sent.get(item.id)?.shown;
+  const text = busy ? reply.text : inBox(reply);
+  const hasText = text.trim() !== '';
+  if (box.value !== text) {
+    box.value = text;
     closeSuggestions();
   }
   box.readOnly = busy;
   if (busy) closeSuggestions();
   // only when it changes, as a screen reader reads it out each time
   if (problem.textContent !== reply.problem) problem.textContent = reply.problem;
-  progress.textContent = busy ? doing(reply) : '';
+  progress.textContent = busy || reply.stage === 'waiting' ? progressOf(item.id) : '';
   undo.hidden = reply.stage !== 'waiting';
-  sendButton.disabled = busy || !hasText;
+  sendButton.disabled = sent || !hasText;
   moveButton.hidden = !canMove(item);
-  moveButton.disabled = busy;
+  moveButton.disabled = busy || !canStillMove(reply);
   const verb = isOpen(item) ? 'Close' : 'Reopen';
   moveButton.textContent = `${verb} ${hasText ? 'with comment' : kindWord(item)}`;
   if (isOpen(item) && item.kind === 'issue')
     moveButton.setAttribute('aria-haspopup', 'dialog');
   else moveButton.removeAttribute('aria-haspopup');
 
-  if (onItsWay === item.id && !busy && !reply.text && !reply.problem) showLatest();
+  const back = !sent && (reply.text || reply.problem); // undone, or it failed
+  if (onItsWay === item.id && !busy && !back) showLatest();
   onItsWay = busy ? item.id : '';
 }
 
@@ -116,14 +137,17 @@ function showLatest() {
 export function drawUnsent() {
   const failed = [...state.replies].flatMap(([id, reply]) => {
     const thread = threadOf(id);
-    return reply.problem && thread && id !== state.openId ? [thread.item] : [];
+    return reply.problem && thread && id !== state.openId
+      ? [{ item: thread.item, problem: reply.problem }]
+      : [];
   });
   $('unsent').replaceChildren(
-    ...failed.map((item) =>
+    ...failed.map(({ item, problem }) =>
       h(
         'p',
         {},
-        `Your reply to “${item.title}” ran into a problem. `,
+        h('b', {}, item.title),
+        `: ${problem} `,
         h(
           'button',
           {
@@ -131,7 +155,7 @@ export function drawUnsent() {
             data: { focus: `unsent:${item.id}` },
             onclick: () => openThread(item.id),
           },
-          'See what happened',
+          'Open it',
         ),
       ),
     ),

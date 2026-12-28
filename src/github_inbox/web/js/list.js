@@ -210,7 +210,9 @@ function row(thread) {
 function replyTag(id) {
   const reply = state.replies.get(id);
   if (!reply) return null;
-  const words = reply.stage === 'draft' ? 'Draft' : 'Sending';
+  const sending = reply.stage !== 'draft';
+  if (sending && state.sent.get(id)?.shown && !reply.next) return null;
+  const words = sending && !reply.next ? 'Sending' : 'Draft';
   return [
     h('span', { class: 'draft' }, reply.problem ? 'Check your reply' : words),
     ' ',

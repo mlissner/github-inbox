@@ -322,6 +322,7 @@ class Inbox:
 def _describe_reply(reply: Reply) -> ReplyView:
     return {
         "text": reply.text,
+        "next": reply.next,
         "move": reply.move,
         "stage": reply.stage,
         "problem": reply.problem,

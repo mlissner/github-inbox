@@ -1,7 +1,7 @@
 /** The message at the bottom that says what just happened, with a way back. */
 import { $, h } from './dom.js';
 
-const SHOWN_FOR = 7000;
+const SHOWN_FOR = 5000; // UNDO_SECONDS in engine.py goes by this
 
 /** @type {ReturnType<typeof setTimeout> | undefined} */
 let timer;
@@ -16,6 +16,11 @@ export function say(text, undo) {
   if (undo)
     $('toast').append(h('button', { title: 'Undo (z)', onclick: undoIt }, 'Undo'));
   startTimer();
+}
+
+/** Changes the words of a message, if it is still there. @param {() => void} undo The one it came with. @param {string} text */
+export function reword(undo, text) {
+  if (undoLast === undo) $('toast').firstChild?.replaceWith(text);
 }
 
 export function undoIt() {

@@ -120,7 +120,7 @@ export function act(action, ids, { until = '', quiet = false } = {}) {
  * @param {string[]} order
  * @param {string[]} gone
  */
-function openNext(order, gone) {
+export function openNext(order, gone) {
   const at = order.indexOf(state.openId);
   const left = [...order.slice(at + 1), ...order.slice(0, Math.max(at, 0)).reverse()];
   const next = left.find((id) => !gone.includes(id));
