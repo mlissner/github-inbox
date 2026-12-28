@@ -46,7 +46,8 @@ POLICY = [
     "style-src 'self'",
     "font-src 'self'",
     "connect-src 'self'",
-    "img-src 'self' https://avatars.githubusercontent.com",
+    # GitHub's own hosts, avatars included; images.py keeps to the same ones
+    "img-src 'self' https://github.com https://*.githubusercontent.com",
     "base-uri 'none'",
     "form-action 'none'",
     "frame-ancestors 'none'",
@@ -238,7 +239,9 @@ class Handler(BaseHTTPRequestHandler):
             "/api/rules": engine.set_rules,
             "/api/layout": engine.set_layout,
             "/api/sync": lambda body: engine.sync_now(),
-            "/api/refresh": lambda body: engine.refresh(body["id"]),
+            "/api/refresh": lambda body: engine.refresh(
+                body["id"], body.get("images") is True
+            ),
         }
         if url.path not in routes:
             raise Refused(404, "There is nothing here.")

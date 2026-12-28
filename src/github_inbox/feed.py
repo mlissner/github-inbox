@@ -4,6 +4,7 @@ import re
 from typing import Any, Literal
 
 from .github import GitHub, GitHubError
+from .images import find_images
 from .model import (
     Checks,
     Event,
@@ -70,6 +71,7 @@ def outline(note: Notification, loading: bool = False) -> Thread:
         "author": "",
         "description": "",
         "references": [],
+        "images": [],
         "created_at": "",
         "updated_at": note.updated_at,
         "my_last_action_at": "",
@@ -153,6 +155,7 @@ class ThreadBuilder:
                 "author": self._see(issue["user"]),
                 "description": tidy(issue.get("body"), 8000),
                 "references": find_references(issue.get("body_html")),
+                "images": find_images(issue.get("body_html")),
                 "created_at": issue["created_at"],
                 "updated_at": issue["updated_at"],
                 "my_last_action_at": timeline.my_last_action_at,
@@ -228,6 +231,7 @@ class ThreadBuilder:
         event = thread["events"][0]
         event["text"], event["url"] = tidy(text, 8000), raw.get("html_url", "")
         event["references"] = find_references(raw.get("body_html"))
+        event["images"] = find_images(raw.get("body_html"))
         if raw.get("author") and event["kind"] == "other":
             event["actor"] = thread["author"] = self._see(raw["author"])
         thread["url"] = raw.get("html_url") or thread["url"]

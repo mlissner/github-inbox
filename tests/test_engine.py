@@ -184,6 +184,21 @@ class FromGitHub(EngineTest):
         self.engine.refresh(ONE)
         self.assertNotIn(ONE, self.engine._queued)
 
+    def test_an_image_whose_address_expired_fetches_the_thread_once(self) -> None:
+        self.sync()
+        self.engine.refresh(ONE, images=True)
+        self.assertNotIn(ONE, self.engine._queued, "it was fetched just now")
+        self.entry(ONE).fetched -= 120
+        self.engine.refresh(ONE)
+        self.assertNotIn(ONE, self.engine._queued, "its texts are recent enough")
+        self.engine.refresh(ONE, images=True)
+        place = self.engine._queued[ONE]
+        self.engine.refresh(ONE, images=True)  # a second image in it
+        self.assertEqual(self.engine._queued[ONE], place)
+        self.fetch(ONE)
+        self.engine.refresh(ONE, images=True)
+        self.assertNotIn(ONE, self.engine._queued)
+
     def test_an_answer_that_makes_no_sense(self) -> None:
         del self.gh.issues["acme/atlas/1"]["title"]
         with mock.patch("traceback.print_exc"):

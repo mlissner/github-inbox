@@ -12,6 +12,7 @@ import { setUpKeyboard } from './keyboard.js';
 import { savedKind } from './kinds.js';
 import { drawList } from './list.js';
 import { drawNav } from './nav.js';
+import { setUpPictures } from './pictures.js';
 import { setUpPopover } from './popover.js';
 import { followBuild } from './renew.js';
 import { offerUndo } from './replies.js';
@@ -93,6 +94,7 @@ addEventListener('hashchange', () => {
 state.kind = savedKind();
 setUpColumns();
 setUpKeyboard();
+setUpPictures();
 setUpPopover();
 setUpReply();
 setUpToast();

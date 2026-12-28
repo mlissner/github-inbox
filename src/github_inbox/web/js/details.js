@@ -1,7 +1,7 @@
 /**
  * The open thread: what it is, why it is here, and what people said.
  *
- * @import {CodeComment, Item, Reference, Thread, ThreadEvent} from './types.js'
+ * @import {CodeComment, Image, Item, Reference, Thread, ThreadEvent} from './types.js'
  */
 import { closeThread, showRules } from './actions.js';
 import { actionButtons } from './buttons.js';
@@ -12,6 +12,7 @@ import { stateIcon } from './list.js';
 import { markdown } from './markdown.js';
 import { openRuleMenu } from './menus.js';
 import { face } from './people.js';
+import { startDrawing } from './pictures.js';
 import { botsReach, DIRECT, hasRule, kindOf, kindsOf, levelFor } from './rules.js';
 import { state, threadOf } from './state.js';
 import { timeAgo } from './status.js';
@@ -42,6 +43,7 @@ export function drawDetails() {
   const unfolded = same ? foldState(pane) : new Map();
   const scroll = same ? pane.scrollTop : 0;
   pane.dataset.id = item.id;
+  startDrawing(!same);
   pane.replaceChildren(
     ...present([toolbar(item), heading(item), reason(thread), ...activity(thread)]),
   );
@@ -352,7 +354,7 @@ function description(item, isMessage) {
       `Description by ${orYou(item.author)}, ${day(item.created_at)}`,
       long && h('span', { class: 'preview' }, plain(text).slice(0, LONG.characters)),
     ),
-    comment(item, text, item.references),
+    comment(item, { ...item, text }),
   );
 }
 
@@ -396,7 +398,7 @@ function eventBlock(item, event, isNew = false) {
         !own && Boolean(kind) && adjustRule(item, event),
       ),
       event.kind === 'commits' && event.text && commitList(event.text),
-      speech && comment(item, event.text, event.references),
+      speech && comment(item, event),
       notes.map((note) => codeNote(item, note)),
       missing > 0 &&
         h('p', { class: 'note' }, `${count(missing, 'more code comment')} on GitHub`),
@@ -404,9 +406,12 @@ function eventBlock(item, event, isNew = false) {
   );
 }
 
-/** @param {Item} item @param {string} text @param {Reference[]} [references] */
-const comment = (item, text, references) =>
-  markdown(text, state.status.login, item.repo.split('/')[0], references);
+/**
+ * @param {Item} item
+ * @param {{text: string, references?: Reference[], images?: Image[]}} said
+ */
+const comment = (item, { text, references, images }) =>
+  markdown(text, state.status.login, item.repo.split('/')[0], references, images);
 
 /** @param {Item} item @param {ThreadEvent} event */
 function adjustRule(item, event) {
@@ -456,6 +461,6 @@ function codeNote(item, note) {
           .split('\n')
           .map((line) => h('span', { class: change(line) }, `${line}\n`)),
       ),
-    comment(item, note.text, note.references),
+    comment(item, note),
   );
 }

@@ -46,6 +46,18 @@ class Building(unittest.TestCase):
         self.assertEqual(thread["events"][-1].get("references"), TWELVE)
         self.assertEqual(requests, 2, "they need no request of their own")
 
+    def test_images(self) -> None:
+        address = "https://camo.githubusercontent.com/1/2"
+        html = f'<img src="{address}" data-canonical-src="https://example.com/a.png">'
+        image = {"source": "https://example.com/a.png", "address": address}
+        comment = {**said("ben-okafor", "Look", at(hours=1)), "body_html": html}
+        self.gh.issues["acme/atlas/1"].update(body_html=html)
+        self.gh.timelines["acme/atlas/1"] = [comment]
+        thread, requests = self.build("1"), len(self.gh.requests)
+        self.assertEqual(thread.get("images"), [image])
+        self.assertEqual(thread["events"][-1].get("images"), [image])
+        self.assertEqual(requests, 2, "they need no request of their own")
+
     def test_pull_request(self) -> None:
         thread = self.build("2")
         self.assertEqual(thread["relations"], ["reviewer"])

@@ -28,6 +28,7 @@ UNDO_SECONDS = 5.5
 FULL_SYNC_SECONDS = 300  # between full syncs while GitHub reports no changes
 RETRY_SECONDS = 60
 STALE_SECONDS = 300  # opening a thread fetches its details again after this long
+IMAGE_SECONDS = 60  # and this long when an image in it could not be loaded
 MUTE_CHECK_SECONDS = 12 * 3600
 MUTE_CHECKS_PER_SYNC = 40
 RESERVED_REQUESTS = 300  # per hour, left for everything else that uses this login
@@ -116,11 +117,19 @@ class Engine:
             self._sync_asked = True
             self.inbox.changed.notify_all()
 
-    def refresh(self, thread_id: str) -> None:
-        """A thread was opened: fetch its details again if they may be out of date."""
+    def refresh(self, thread_id: str, images: bool = False) -> None:
+        """A thread was opened: fetch its details again if they may be out of date.
+
+        Or, with `images`, the address of an image in it no longer works. The details
+        have new addresses, for all of its images.
+        """
         with self.inbox.changed:
             entry = self.inbox.entry(thread_id)
-            if entry and time.time() - entry.fetched > STALE_SECONDS:
+            if not entry or self._queued.get(thread_id, (1, 0))[0] == 0:
+                return  # it is gone, or being fetched already
+            if time.time() - entry.fetched > (
+                IMAGE_SECONDS if images else STALE_SECONDS
+            ):
                 self._enqueue(thread_id, first=True)
 
     def earlier(self, thread_id: str) -> dict[str, list[Event]]:
