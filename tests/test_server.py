@@ -420,7 +420,9 @@ class ServerTest(unittest.TestCase):
             time.sleep(0.2)  # by now it is refused
             c.sendall(b"{}")
             time.sleep(0.2)
-            self.assertIn(b" 403 ", c.recv(100))
+            self.assertIn(b" 403 ", c.recv(65536))
+            # a reset raises here; on Windows, it can lose the answer too
+            self.assertEqual(c.recv(1), b"")
 
     def test_odd_versions_get_everything(self) -> None:
         for since in ("", "-1", "x", "²", "9" * 5000):
