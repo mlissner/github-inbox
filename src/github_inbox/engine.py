@@ -17,7 +17,7 @@ from . import sync
 from .feed import ACTIVITY_DAYS, ThreadBuilder, outline
 from .github import GitHub, GitHubError, find_token
 from .inbox import Entry, Inbox
-from .model import Move, Notification, SavedState, shift, utc_now
+from .model import Event, Move, Notification, SavedState, shift, utc_now
 from .replies import Replies
 from .store import Store
 from .sync import Change
@@ -107,6 +107,10 @@ class Engine:
             entry = self.inbox.entry(thread_id)
             if entry and time.time() - entry.fetched > STALE_SECONDS:
                 self._enqueue(thread_id, first=True)
+
+    def earlier(self, thread_id: str) -> dict[str, list[Event]]:
+        """The comments that a thread leaves out. They are here: no request is made."""
+        return {"events": self.inbox.earlier(thread_id)}
 
     def waiting(self) -> bool:
         """Whether a change is still to be sent, so that Undo could stop it."""
@@ -388,8 +392,10 @@ class Engine:
         builder = ThreadBuilder(self.github, self.inbox.login)
         snoozed_at = entry.state.snoozed_at
         since = shift(snoozed_at, days=-ACTIVITY_DAYS) if snoozed_at else ""
+        earlier: list[Event] = []
         try:
             thread = builder.build(note, since)
+            earlier = builder.earlier
         except GitHubError:
             raise
         except Exception:  # an answer we can't read must not hide the notification
@@ -398,7 +404,6 @@ class Engine:
         with self.inbox.changed:
             if self.inbox.entry(thread_id) is not entry:
                 return
-            entry.thread, entry.fetched = thread, time.time()
             new_faces = {
                 login: url
                 for login, url in builder.avatars.items()
@@ -406,7 +411,7 @@ class Engine:
             }
             if new_faces:
                 self.inbox.save_config(avatars={**self.inbox.avatars, **new_faces})
-            self.inbox.save(thread_id)
+            self.inbox.save_details(thread_id, thread, earlier)
 
     def _current_version(self, note: Notification) -> str:
         try:

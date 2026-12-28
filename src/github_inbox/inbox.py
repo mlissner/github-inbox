@@ -8,6 +8,7 @@ import itertools
 import math
 import secrets
 import threading
+import time
 from collections import OrderedDict
 from dataclasses import asdict, dataclass, replace
 from typing import Any, cast, get_args
@@ -15,6 +16,7 @@ from typing import Any, cast, get_args
 from . import sync
 from .model import (
     Action,
+    Event,
     Known,
     Notification,
     Reply,
@@ -23,6 +25,7 @@ from .model import (
     SavedState,
     State,
     Thread,
+    describe_earlier,
     parse_time,
     utc_now,
 )
@@ -56,6 +59,8 @@ class Entry:
         known: dict[str, Any] | None = raw["known"]
         if known:
             known["refused"] = tuple(known["refused"])  # JSON has only lists
+        # Not there in threads that an older version of the app saved.
+        raw["thread"].setdefault("earlier", describe_earlier([]))
         return cls(
             note=Notification(**raw["note"]),
             thread=raw["thread"],
@@ -206,6 +211,10 @@ class Inbox:
                 "reply": _describe_reply(reply) if reply else None,
             }
 
+    def earlier(self, thread_id: str) -> list[Event]:
+        """The comments and reviews that a thread leaves out, oldest first."""
+        return self._store.get("earlier", thread_id) or []
+
     def set_rules(self, patch: dict[str, Any]) -> None:
         """Merge {"defaults": {kind: level}, "repos": {repo: {kind: level}}} in."""
         defaults, repos = patch.get("defaults", {}), patch.get("repos", {})
@@ -248,7 +257,9 @@ class Inbox:
         with self.changed:
             for thread_id in thread_ids:
                 self._entries.pop(thread_id, None)
-            self._store.write(*[("thread", i, None) for i in thread_ids])
+            self._store.write(
+                *[(kind, i, None) for i in thread_ids for kind in ("thread", "earlier")]
+            )
             self.touch(*thread_ids)
 
     def save(self, *thread_ids: str) -> None:
@@ -256,6 +267,23 @@ class Inbox:
             docs = [("thread", i, self._entries[i].to_json()) for i in thread_ids]
             self._store.write(*docs)
             self.touch(*thread_ids)
+
+    def save_details(
+        self, thread_id: str, thread: Thread, earlier: list[Event]
+    ) -> None:
+        """Save a thread as it was just fetched, with the comments that it leaves out.
+
+        Those stay on disk until the page asks for them, so that they don't weigh on
+        every start and every update of the page.
+        """
+        with self.changed:
+            entry = self._entries[thread_id]
+            entry.thread, entry.fetched = thread, time.time()
+            self._store.write(
+                ("thread", thread_id, entry.to_json()),
+                ("earlier", thread_id, earlier or None),
+            )
+            self.touch(thread_id)
 
     def save_reply(self, thread_id: str, reply: Reply | None) -> None:
         with self.changed:

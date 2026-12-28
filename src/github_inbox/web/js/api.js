@@ -2,7 +2,7 @@
  * The local server. Every request the page makes goes through here, with the key that
  * signs it in. access.py says why that isn't a cookie.
  *
- * @import {Update} from './types.js'
+ * @import {ThreadEvent, Update} from './types.js'
  */
 
 /** How long to wait for an app that is restarting, and between attempts. In ms. */
@@ -69,6 +69,15 @@ export const post = (path, body = {}, options = {}) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
+
+/**
+ * The comments that a thread leaves out, oldest first. The app has them already, so this
+ * costs no request to GitHub.
+ *
+ * @param {string} id
+ * @returns {Promise<{events: ThreadEvent[]}>}
+ */
+export const earlierIn = (id) => request(`earlier?id=${encodeURIComponent(id)}`);
 
 /** @type {Promise<unknown>} */
 let queue = Promise.resolve();

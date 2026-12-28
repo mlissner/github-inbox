@@ -68,6 +68,14 @@ class Store:
             ).fetchall()
         return {doc_id: json.loads(data) for doc_id, data in rows}
 
+    def get(self, kind: str, doc_id: str) -> Any:
+        """One document, or None."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT data FROM docs WHERE kind = ? AND id = ?", (kind, doc_id)
+            ).fetchone()
+        return json.loads(row[0]) if row else None
+
     def write(self, *docs: tuple[str, str, Any]) -> None:
         """Save (kind, id, data) documents, all or none. Data None deletes."""
         with self._lock, self._db:

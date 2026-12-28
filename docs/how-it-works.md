@@ -37,6 +37,12 @@ GitHub's notifications list says little: a title, a reason and a time. For each 
 - **Limits**: background loading stops when fewer than 300 requests are left in the hour, because your other tools share the same limit.
 - **Other kinds of notification**: failed workflow runs, releases and commits get their details from their own endpoints. For the rest, such as discussions, the row has only the title and reason.
 
+### Comments that are left out
+
+A thread shows the activity of the last 14 days, at most 60 events, and the last comment before that. Older comments and reviews are behind a line that says how many there are, at their place in the conversation. Without any, there is no such line.
+
+Opening it takes no request to GitHub. The timeline has to be read from its start anyway, since GitHub lists it oldest first, so the app has already seen these comments. It saves them apart from the thread (`earlier` in the SQLite file), and the page asks for them with `GET /api/earlier`. The count and the comments come from the same read, so they agree. Threads saved by a version of the app that didn't do this get their line the next time their details are fetched, for example when you open them.
+
 ## Syncing both ways
 
 For each thread the app keeps two records:

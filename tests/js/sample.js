@@ -77,6 +77,7 @@ export const item = (more = {}) => ({
   comment_count: 0,
   events: [],
   omitted_events: 0,
+  earlier: { count: 0, bots: 0, last_at: '' },
   pull: null,
   ...more,
 });
