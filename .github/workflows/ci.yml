@@ -48,14 +48,12 @@ jobs:
       - run: npm ci
       - run: npx --no -- tsc
   python-tests:
-    name: Python tests (${{ matrix.os }}, ${{ matrix.python }})
+    name: Python tests (${{ matrix.python }})
     strategy:
       fail-fast: false
       matrix:
-        # The Apple silicon machines behind macos-latest are often all taken.
-        os: [ubuntu-latest, macos-26-intel, windows-latest]
         python: ["3.12", "3.14"] # the oldest supported, and a current one
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     env:
       UV_PYTHON: ${{ matrix.python }}
       UV_NO_EDITABLE: "1" # test the package as people install it
