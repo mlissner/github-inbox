@@ -2,7 +2,7 @@
  * Everything the page knows. The rest of the page reads it, changes it through the
  * functions here or in actions.js, then calls redraw().
  *
- * @import {Box, Item, Kind, Mark, Reply, Sent, Status, Rules, Tab, Thread, Update} from './types.js'
+ * @import {Box, Item, Kind, Mark, Reply, Sent, Status, Rules, Tab, Thread, Update, Way} from './types.js'
  */
 import { judge } from './judge.js';
 import { kindOf } from './kinds.js';
@@ -50,6 +50,8 @@ export const state = {
   openId: '',
   /** When the open thread was last read, before opening it marked it read. */
   readBefore: '',
+  /** How the open thread was opened. @type {Way} */
+  way: 'opened',
   /** @type {Set<string>} */
   checked: new Set(),
   limit: PAGE_SIZE,

@@ -73,6 +73,8 @@ These are posted on GitHub under your name. The page shows them as done after a 
 
 A mention, an assignment or a review request brings back a snoozed or unsubscribed thread early.
 
+Your browser's Back and Forward buttons move between the sections, folders, searches and threads you visited, and return to the same spot in the list. Reloading the page keeps your place.
+
 Press <kbd>?</kbd> in the page for the keyboard shortcuts.
 
 ### Rules

@@ -22,9 +22,14 @@ export class RequestError extends Error {
   }
 }
 
+const ticketIn = () => new URLSearchParams(location.hash.slice(1)).get('ticket');
+
+/** Whether the address has a ticket that wasn't used yet. */
+export const hasTicket = () => Boolean(ticketIn());
+
 /** The app opens the page with a ticket in its address, good for one key. */
 async function signIn() {
-  const ticket = new URLSearchParams(location.hash.slice(1)).get('ticket');
+  const ticket = ticketIn();
   if (!ticket) return;
   history.replaceState(null, '', location.pathname);
   const response = await fetch('/api/session', {

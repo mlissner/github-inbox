@@ -83,7 +83,7 @@ function step(by) {
   if (!id) return;
   while (ids.indexOf(id) >= state.limit) state.limit *= 2;
   const inRow = Boolean(focusedId());
-  openThread(id);
+  openThread(id, 'step');
   document.querySelector('.row.sel')?.scrollIntoView({ block: 'nearest' });
   if (inRow) focusOn(`row:${id}`);
 }

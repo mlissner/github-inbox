@@ -2,7 +2,7 @@
  * What you can do: move around, and change threads and rules.
  *
  * @import {Action} from './marks.js'
- * @import {Box, Kind, Mark, Rules, Tab} from './types.js'
+ * @import {Box, Kind, Mark, Rules, Tab, Way} from './types.js'
  */
 import { post } from './api.js';
 import { saveAction, saveRules, saveUndo } from './connection.js';
@@ -56,17 +56,35 @@ export function search(query) {
   show({ view, repo: state.repo, tab: query ? 'all' : state.tab });
 }
 
-/** @param {string} id */
-export function openThread(id) {
+/** @param {string} id @param {Way} [way] */
+export function openThread(id, way = 'opened') {
   const thread = threadOf(id);
   if (!thread) return;
   if (state.openId !== id) state.readBefore = thread.mark.read_until;
-  state.openId = id;
-  state.menuOpen = false;
-  if (thread.unread) act('read', [id], { quiet: true });
+  Object.assign(state, { openId: id, way, menuOpen: false });
+  showOpen(id);
+}
+
+/** Draws the open thread, now that you see it. @param {string} id */
+function showOpen(id) {
+  if (threadOf(id)?.unread) act('read', [id], { quiet: true });
   else redraw();
   // lets the server fetch newer details; it doesn't matter if this fails
   post('refresh', { id }).catch(() => {});
+}
+
+/**
+ * Goes to a place in the history.
+ *
+ * @param {import('./places.js').Place} place
+ * @param {string} [readBefore] When its thread was last read, as of your last visit.
+ */
+export function arrive(place, readBefore) {
+  Object.assign(state, place, { menuOpen: false });
+  const thread = threadOf(place.openId);
+  if (!thread) return redraw(); // which closes a thread that is gone
+  state.readBefore = readBefore ?? thread.mark.read_until;
+  showOpen(place.openId);
 }
 
 export function closeThread() {
@@ -137,7 +155,7 @@ export function openNext(order, gone) {
   const at = order.indexOf(state.openId);
   const left = [...order.slice(at + 1), ...order.slice(0, Math.max(at, 0)).reverse()];
   const next = left.find((id) => !gone.includes(id));
-  if (next && !matchMedia('(max-width: 820px)').matches) openThread(next);
+  if (next && !matchMedia('(max-width: 820px)').matches) openThread(next, 'next');
   else closeThread();
 }
 

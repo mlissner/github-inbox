@@ -1,18 +1,19 @@
 /** Starts the page: ties its parts together, then asks the server for the inbox. */
 import { search } from './actions.js';
-import { post } from './api.js';
+import { hasTicket, post } from './api.js';
 import { setUpColumns, useWidths } from './columns.js';
 import { drawReply, drawUnsent, setUpReply } from './composer.js';
 import { listen } from './connection.js';
 import { drawDetails } from './details.js';
 import { $, $as, elementOf, focusOn, keepFocus } from './dom.js';
+import { keepScroll, look, record, startHistory } from './history.js';
 import { icon } from './icons.js';
 import { setUpKeyboard } from './keyboard.js';
 import { savedKind } from './kinds.js';
 import { drawList } from './list.js';
 import { drawNav } from './nav.js';
 import { setUpPopover } from './popover.js';
-import { followBuild, returnToPlace } from './renew.js';
+import { followBuild } from './renew.js';
 import { offerUndo } from './replies.js';
 import { drawRules } from './rules-page.js';
 import { drawWith, redraw, rejudge, state } from './state.js';
@@ -20,7 +21,7 @@ import { drawStatus, refreshTimes } from './status.js';
 import { say, setUpToast } from './toast.js';
 
 drawWith(({ details = true } = {}) => {
-  const { scrollTop } = $('main');
+  look();
   keepFocus(() => {
     if (details) drawDetails(); // first, as it notices when the open thread is gone
     drawReply();
@@ -34,8 +35,9 @@ drawWith(({ details = true } = {}) => {
   });
   // #top stays in view, and is taller where the sections wrap: don't scroll rows under it
   $('main').style.scrollPaddingTop = `${$('top').offsetHeight + 12}px`;
-  $('main').scrollTop = scrollTop;
+  keepScroll();
   drawStatus();
+  record();
 });
 
 /** @type {ReturnType<typeof setTimeout>} */
@@ -51,6 +53,11 @@ $('syncnow').addEventListener('click', () => {
   drawStatus();
   post('sync').catch(() => say('The sync could not be started.'));
 });
+
+function showSearch() {
+  clearTimeout(typing);
+  box.value = state.query;
+}
 
 /** @param {boolean} open */
 function toggleMenu(open) {
@@ -72,6 +79,17 @@ $('list').addEventListener('click', (event) => {
   if (opened && (byKey || covered)) focusOn('details:title');
 });
 
+// as a plain link, it would be a step in the history
+$('skip').addEventListener('click', (event) => {
+  event.preventDefault();
+  $('main').focus();
+});
+
+// a new link from the terminal, opened in a tab that has the page already
+addEventListener('hashchange', () => {
+  if (hasTicket()) location.reload();
+});
+
 state.kind = savedKind();
 setUpColumns();
 setUpKeyboard();
@@ -88,6 +106,6 @@ setInterval(() => {
 
 listen((layout) => {
   useWidths(layout);
-  returnToPlace();
+  startHistory(showSearch);
   offerUndo();
 }, followBuild);
