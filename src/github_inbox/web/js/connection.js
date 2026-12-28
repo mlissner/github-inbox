@@ -4,7 +4,8 @@
  * @import {Action} from './marks.js'
  * @import {Acted, Layout, Mark, Rules} from './types.js'
  */
-import { changesSince, post, RequestError } from './api.js';
+import { changesSince, inOrder, post, RequestError } from './api.js';
+import { keepsReply } from './replies.js';
 import { redraw, rejudge, state, takeIn } from './state.js';
 import { drawStatus } from './status.js';
 import { say } from './toast.js';
@@ -16,23 +17,18 @@ let waiting = new AbortController();
 const unsentMarks = new Map();
 let unsentRules = 0;
 
-/** Saves run one after the other, so that a later change can't be overtaken. */
-let queue = Promise.resolve();
-
 /**
  * @template T
  * @param {() => Promise<T>} send
  * @returns {Promise<T | undefined>} The answer, or undefined when it failed.
  */
 function enqueue(send) {
-  const answer = queue.then(send).catch((error) => {
+  return inOrder(send).catch((error) => {
     console.error(error);
     say('That change could not be saved.');
     startOver();
     return undefined;
   });
-  queue = answer.then(() => {});
-  return answer;
 }
 
 /** @param {string} path @param {object} body */
@@ -113,6 +109,7 @@ export async function listen(onFirst) {
       const changed = takeIn(update, {
         marks: new Set(unsentMarks.keys()),
         rules: unsentRules > 0,
+        reply: (id) => keepsReply(id, update),
       });
       if (changed.list) redraw({ details: changed.details });
       else drawStatus();

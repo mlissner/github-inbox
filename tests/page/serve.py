@@ -1,5 +1,5 @@
 """Serves the page for its browser tests: the app's real server and engine, with
-made-up threads and no GitHub.
+made-up threads and a stand-in for GitHub that only takes replies.
 
 Reads JSON lines on standard input. The first gives the starting data. Each later one
 is news that "arrives from GitHub", and is answered with what the server has saved.
@@ -13,7 +13,11 @@ import time
 from pathlib import Path
 from typing import Any, cast
 
+sys.path.insert(0, str(Path(__file__).parents[1]))
 sys.path.insert(0, str(Path(__file__).parents[2] / "src"))
+from fake_github import FakeGitHub
+
+from github_inbox import github
 from github_inbox.access import Access, make_ticket
 from github_inbox.engine import Engine
 from github_inbox.github import GitHub
@@ -55,8 +59,17 @@ def fill(engine: Engine, start: Line) -> None:
     engine.inbox.save_config(login=start["login"], synced_at=utc_now())
 
 
-def arrive(engine: Engine, news: Line) -> None:
+def add_to_github(fake: FakeGitHub, thread: Thread) -> None:
+    if (number := thread["number"]) is not None:
+        kind = "PullRequest" if thread["kind"] == "pull" else "Issue"
+        fake.add(thread["id"], thread["repo"], number, thread["title"], kind=kind)
+
+
+def arrive(engine: Engine, fake: FakeGitHub, news: Line) -> None:
     inbox = engine.inbox
+    fake.refuse = set(news.get("refuse", []))
+    if news.get("send"):  # the time to undo is over
+        engine.replies.send_due(everything=True)
     for thread in cast(list[Thread], news.get("threads", [])):
         old = inbox.entry(thread["id"])
         inbox.add(entry(thread, old.state if old else SavedState()))
@@ -71,16 +84,21 @@ def main() -> None:
     start: Line = json.loads(sys.stdin.readline())
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         store = Store(Path(folder) / "inbox.db")
-        # the engine is never started, so it asks GitHub nothing
+        fake = FakeGitHub()
+        github.API = fake.url
+        # the engine is never started, so it does nothing by itself
         engine = Engine(GitHub("no token"), store)
         fill(engine, start)
+        for thread in cast(list[Thread], start["threads"]):
+            add_to_github(fake, thread)
         access = Access()
         server = make_server(engine, access, 0)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         answer({"address": f"{server.origin}/#ticket={make_ticket(access.secret)}"})
         for line in sys.stdin:
-            arrive(engine, json.loads(line))
-            answer({**engine.view(), "sync_asked": engine._sync_asked})
+            arrive(engine, fake, json.loads(line))
+            sent = [[method, body] for method, _, body in fake.writes]
+            answer({**engine.view(), "sync_asked": engine._sync_asked, "sent": sent})
         store.close()
 
 

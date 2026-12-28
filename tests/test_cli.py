@@ -260,7 +260,10 @@ class RunTest(unittest.TestCase):
         body = {"action": "done", "threads": {one["id"]: one["version"]}}
         self.post(origin, "actions", body, key)
         self.assertFalse(self.gh.notes["1"]["done"])  # still waiting for Undo
-        self.stop(app)
+        self.gh.refuse = {"POST"}
+        reply = {"id": one["id"], "text": "Thanks!", "move": ""}
+        self.post(origin, "reply", reply, key)
+        self.assertIn("Your comment wasn’t posted", self.stop(app))
         self.assertTrue(self.gh.notes["1"]["done"], "sent when it stopped")
         self.assertFalse((self.folder / "running.json").exists())
 

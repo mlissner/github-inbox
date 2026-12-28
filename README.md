@@ -1,6 +1,6 @@
 # GitHub inbox
 
-A local inbox for your GitHub notifications. Each row says who did what and why it reached you, and quotes the comment that caused it. You can read the thread, mark it done, snooze it or unsubscribe without leaving the page, and choose which kinds of activity each repository may show you.
+A local inbox for your GitHub notifications. Each row says who did what and why it reached you, and quotes the comment that caused it. You can read the thread, comment on it, close it, mark it done, snooze it or unsubscribe without leaving the page, and choose which kinds of activity each repository may show you.
 
 It runs on your own computer (macOS, Windows or Linux) and opens in your browser. It talks straight to GitHub: there is no other server.
 
@@ -45,6 +45,13 @@ What you can do with a thread:
 - **Snooze** takes it out until a time you pick. The presets come back at 8 in the morning.
 - **Unsubscribe** keeps it quiet.
 
+In an issue or pull request, the box below the thread lets you:
+
+- **Comment**, in Markdown. <kbd>r</kbd> goes to the box, and <kbd>Ctrl</kbd> or <kbd>⌘</kbd> with <kbd>Enter</kbd> sends.
+- **Close** it, or **Reopen** it. An issue closes as completed or as not planned. If there is text in the box, it is posted first.
+
+These are posted on GitHub under your name, about eight seconds after you ask, so you can still press Undo. What you type is saved as a draft until you send it.
+
 A mention, an assignment or a review request brings back a snoozed or unsubscribed thread early.
 
 Press <kbd>?</kbd> in the page for the keyboard shortcuts.
@@ -68,18 +75,21 @@ The app checks GitHub about once a minute while it runs, and at once when you pr
 | ------------------------------------------- | --------------------------------------------------------------------------------- |
 | Done, read                                  | The same, both ways                                                               |
 | Unsubscribe, subscribe again                | The same, both ways. Unsubscribing on GitHub can take up to 12 hours to show here |
+| Comment, close, reopen                      | The same, both ways                                                               |
 | Snooze, mark unread, move back to the inbox | Stays here, because GitHub's API has no way to do these                           |
 | Rules                                       | Stay here. A thread that a rule hides is still in GitHub's own inbox              |
 
 Changes are sent about eight seconds after you make them, so that Undo works. If you undo a change after that, the thread returns to this inbox but stays done on GitHub, which has no way to take it back. A thread is never marked done or read on GitHub if it has activity that this page hasn't shown you yet.
 
-The inbox covers the last 14 days. Snoozed threads stay until they come back.
+A comment is never posted twice, and never sent by itself after a failure. If it can't be sent, the page says why and keeps your text, so you can send it again. The same goes for closing and reopening. If the app stops within the eight seconds without having sent your comment, for example because the computer lost power, you find it as a draft next time.
+
+The inbox covers the last 14 days. Snoozed threads stay until they come back, and threads with a draft until you send or delete it.
 
 [How it works](docs/how-it-works.md) explains the reasons behind these rules.
 
 ## Your data
 
-Threads, rules and snoozes are kept on your computer, in a folder that only you can read:
+Threads, rules, snoozes and drafts are kept on your computer, in a folder that only you can read:
 
 | System  | Folder                                       |
 | ------- | -------------------------------------------- |
@@ -93,6 +103,8 @@ Set `GITHUB_INBOX_DATA` to use another folder. On Windows, choose one that other
 
 - **"GitHub no longer accepts this login"**: run `gh auth login` in another terminal, then press Sync Now. The app doesn't need a restart.
 - **The page says it isn't signed in**: run `github-inbox` again, which opens a page that is. You need to do this for each browser, and in any page left open when the app restarts.
+- **"You may not have permission for this"**: your GitHub account can't do that in this repository. Closing someone else's issue, for example, needs at least the triage role there. The text after it is GitHub's own explanation.
+- **"GitHub didn't confirm your comment"**: the connection dropped before GitHub answered, so the comment may be there. Look at the thread. If you send the comment again, the app first checks whether it arrived.
 - **"Port 8417 can't be used"**: another program has it. Choose another with `--port`.
 - **A row shows only a title and a reason**: GitHub gives no more than that for some kinds of notification, such as discussions, and for threads your login can't read. Open it on GitHub for the rest.
 

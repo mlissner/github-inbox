@@ -154,6 +154,9 @@ class ServerTest(unittest.TestCase):
                 for path in (
                     "actions",
                     "undo",
+                    "draft",
+                    "reply",
+                    "unsend",
                     "rules",
                     "layout",
                     "sync",
@@ -226,6 +229,9 @@ class ServerTest(unittest.TestCase):
             for path in (
                 "actions",
                 "undo",
+                "draft",
+                "reply",
+                "unsend",
                 "rules",
                 "layout",
                 "sync",
@@ -315,6 +321,9 @@ class ServerTest(unittest.TestCase):
             ("actions", {"action": "done", "threads": {"nope": "2026"}}),
             ("actions", {"action": "done", "threads": 5}),
             ("undo", {"undo": 5}),
+            ("draft", {"id": "nope", "text": "Hello"}),
+            ("reply", {"id": "nope", "text": "Hello", "move": ""}),
+            ("unsend", {}),
             ("rules", {"defaults": {"comment": "loud"}}),
             ("refresh", {}),
         ]

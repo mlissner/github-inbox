@@ -183,6 +183,7 @@ function row(thread) {
         ),
         h('b', {}, item.title),
         ' ',
+        replyTag(id),
         h(
           'span',
           { class: 'where' },
@@ -203,6 +204,17 @@ function row(thread) {
     ),
     h('div', { class: 'acts' }, actionButtons([id], 'row')),
   );
+}
+
+/** Says that you have something unfinished there. @param {string} id */
+function replyTag(id) {
+  const reply = state.replies.get(id);
+  if (!reply) return null;
+  const words = reply.stage === 'draft' ? 'Draft' : 'Sending';
+  return [
+    h('span', { class: 'draft' }, reply.problem ? 'Check your reply' : words),
+    ' ',
+  ];
 }
 
 /** Reasons that stand out while a thread is unread. */

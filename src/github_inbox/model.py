@@ -17,6 +17,9 @@ Action = Literal[
     "done", "read", "unread", "snooze", "return", "unsubscribe", "subscribe"
 ]
 
+# What a reply does besides commenting. Issues close for a reason, pull requests don't.
+Move = Literal["", "completed", "not_planned", "close", "reopen"]
+
 
 def iso(moment: datetime) -> str:
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -117,6 +120,15 @@ class State(TypedDict):
     returned_at: str
     unsubscribed_at: str
     keep_unread: bool
+
+
+class ReplyView(TypedDict):
+    """What the page needs to know about a reply."""
+
+    text: str
+    move: Move
+    stage: Literal["draft", "waiting", "sending"]
+    problem: str
 
 
 class Rules(TypedDict):
@@ -246,3 +258,21 @@ class Known:
     mute_checked: float = 0
     sent: float = 0  # when the last change was sent
     refused: tuple[str, ...] = field(default=())  # changes GitHub turned down
+
+
+@dataclass(frozen=True)
+class Reply:
+    """What the person is saying in a thread, from the first letter until GitHub has it.
+
+    It goes from draft to waiting (for Undo) to sending. Then it is deleted, or a draft
+    again with the problem.
+    """
+
+    text: str = ""
+    move: Move = ""
+    stage: Literal["draft", "waiting", "sending"] = "draft"
+    problem: str = ""  # why the last attempt failed
+    # A comment that GitHub was asked to post but hasn't confirmed, and GitHub's time
+    # just before that. It may be there, so look before sending anything again.
+    tried_text: str = ""
+    tried_at: str = ""

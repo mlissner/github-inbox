@@ -180,6 +180,11 @@ class Handler(BaseHTTPRequestHandler):
                 body["action"], body["threads"], body.get("until", "")
             ),
             "/api/undo": lambda body: engine.undo(body["undo"]),
+            "/api/draft": lambda body: engine.save_draft(body["id"], body["text"]),
+            "/api/reply": lambda body: engine.send_reply(
+                body["id"], body["text"], body["move"]
+            ),
+            "/api/unsend": lambda body: engine.take_back_reply(body["id"]),
             "/api/rules": engine.set_rules,
             "/api/layout": engine.set_layout,
             "/api/sync": lambda body: engine.sync_now(),

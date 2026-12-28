@@ -17,6 +17,8 @@ from .model import (
     Action,
     Known,
     Notification,
+    Reply,
+    ReplyView,
     Rules,
     SavedState,
     State,
@@ -76,6 +78,7 @@ class Inbox:
         self._entries = {
             i: Entry.from_json(raw) for i, raw in store.all("thread").items()
         }
+        self.replies = {i: Reply(**raw) for i, raw in store.all("reply").items()}
         config: dict[str, Any] = store.all("config")
         self.rules: Rules = config.get("rules", {"defaults": {}, "repos": {}})
         self.layout: dict[str, float] = config.get("layout") or {}
@@ -117,6 +120,7 @@ class Inbox:
                 "threads": [self._entries[i].thread for i in present],
                 "removed": [i for i in ids if i not in self._entries],
                 "states": self._describe(present),
+                "replies": {i: _describe_reply(r) for i, r in self.replies.items()},
                 "rules": self.rules,
                 "layout": self.layout,
                 "avatars": self.avatars,
@@ -188,6 +192,18 @@ class Inbox:
             self.save(*present)
             return {"states": self._describe(present)}
 
+    def reply(self, thread_id: str) -> dict[str, Any]:
+        """The reply to a thread, and the version it is from.
+
+        With the version, the page can tell an older answer from a newer one.
+        """
+        with self.changed:
+            reply = self.replies.get(thread_id)
+            return {
+                "version": self._version,
+                "reply": _describe_reply(reply) if reply else None,
+            }
+
     def set_rules(self, patch: dict[str, Any]) -> None:
         """Merge {"defaults": {kind: level}, "repos": {repo: {kind: level}}} in."""
         defaults, repos = patch.get("defaults", {}), patch.get("repos", {})
@@ -239,6 +255,15 @@ class Inbox:
             self._store.write(*docs)
             self.touch(*thread_ids)
 
+    def save_reply(self, thread_id: str, reply: Reply | None) -> None:
+        with self.changed:
+            if reply:
+                self.replies[thread_id] = reply
+            else:
+                self.replies.pop(thread_id, None)
+            self._store.write(("reply", thread_id, asdict(reply) if reply else None))
+            self.touch()
+
     def save_config(self, **values: Any) -> None:
         with self.changed:
             for name, value in values.items():
@@ -262,6 +287,15 @@ class Inbox:
                 for name, value in values.items():
                     setattr(self, name, value)
                 self.touch()
+
+
+def _describe_reply(reply: Reply) -> ReplyView:
+    return {
+        "text": reply.text,
+        "move": reply.move,
+        "stage": reply.stage,
+        "problem": reply.problem,
+    }
 
 
 def _allow_retry(known: Known | None) -> Known | None:

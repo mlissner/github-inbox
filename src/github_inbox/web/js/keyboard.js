@@ -17,6 +17,8 @@ const HELP = [
   ['u', 'Mark unread'],
   ['x', 'Select'],
   ['z', 'Undo'],
+  ['r', 'Write a comment'],
+  ['Ctrl or ⌘ + Enter', 'Send the comment'],
   ['o', 'Open on GitHub'],
   ['/', 'Search'],
   ['Esc', 'Close'],
@@ -50,6 +52,7 @@ const SHORTCUTS = {
   },
   z: undoIt,
   o: () => named('details:github')?.click(),
+  r: () => named('reply:text')?.focus(),
   '/': () => $('q').focus(),
   '?': () => $as('help', HTMLDialogElement).showModal(),
 };
@@ -87,6 +90,8 @@ function step(by) {
 
 function goBack() {
   if (popoverOpen()) return closePopover();
+  // from the reply back to the thread, where the shortcuts work
+  if ($('reply').contains(document.activeElement)) return focusOn('details:title');
   if (state.menuOpen) {
     state.menuOpen = false;
     redraw({ details: false });

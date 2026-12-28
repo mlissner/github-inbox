@@ -16,7 +16,7 @@ import { inbox, ME, mark, NOW } from './sample.js';
 const ITEMS = inbox(NOW);
 const [ONE, TWO] = ITEMS.map((it) => it.id);
 const MINE = mark({ done_until: NOW });
-const SENT = { marks: new Set(), rules: false };
+const SENT = { marks: new Set(), rules: false, reply: () => false };
 
 /** @param {Partial<Update>} more @returns {Update} */
 const update = (more) => ({
@@ -25,6 +25,7 @@ const update = (more) => ({
   threads: [],
   removed: [],
   states: {},
+  replies: {},
   rules: { defaults: {}, repos: {} },
   layout: {},
   avatars: {},
@@ -83,7 +84,7 @@ test('only an update about the open thread draws it again', () => {
 
 test('a change on its way is not undone by an older answer', () => {
   state.marks.set(ONE, MINE);
-  const unsent = { marks: new Set([ONE]), rules: true };
+  const unsent = { ...SENT, marks: new Set([ONE]), rules: true };
   takeIn(
     update({
       states: { [ONE]: UNMARKED },
@@ -120,4 +121,18 @@ test('search finds words anywhere in a thread, in any order', () => {
   assert.deepEqual(found('acme/compass#7'), [7]);
   assert.deepEqual(found('cleo-park'), [3, 4]);
   assert.deepEqual(found('zoom degrees'), []);
+});
+
+test('a reply that is newer here stays', () => {
+  /** @param {string} text @returns {import('../../src/github_inbox/web/js/types.js').Reply} */
+  const reply = (text) => ({ text, move: '', stage: 'draft', problem: '' });
+  const theirs = { [ONE]: reply('old'), [TWO]: reply('from another tab') };
+  state.replies.set(ONE, reply('old, and more'));
+  const unsent = { ...SENT, reply: (/** @type {string} */ id) => id === ONE };
+  assert.equal(takeIn(update({ replies: theirs }), unsent).list, true);
+  assert.equal(state.replies.get(ONE)?.text, 'old, and more');
+  assert.equal(state.replies.get(TWO)?.text, 'from another tab');
+  assert.equal(takeIn(update({ replies: theirs }), unsent).list, false);
+  takeIn(update({}), SENT);
+  assert.equal(state.replies.size, 0, 'sent or deleted');
 });

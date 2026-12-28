@@ -11,6 +11,7 @@ export class RequestError extends Error {
   /** @param {number} status */
   constructor(status) {
     super(`The app answered ${status}`);
+    this.status = status;
     this.signedOut = status === 403;
   }
 }
@@ -43,13 +44,30 @@ async function request(path, options = {}) {
   return response.json();
 }
 
-/** @param {string} path @param {object} [body] */
-export const post = (path, body = {}) =>
+/** @param {string} path @param {object} [body] @param {RequestInit} [options] */
+export const post = (path, body = {}, options = {}) =>
   request(path, {
+    ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
+
+/** @type {Promise<unknown>} */
+let queue = Promise.resolve();
+
+/**
+ * Changes run one after the other, so that a later one can't be overtaken.
+ *
+ * @template T
+ * @param {() => Promise<T>} send
+ * @returns {Promise<T>}
+ */
+export function inOrder(send) {
+  const answer = queue.then(send);
+  queue = answer.catch(() => {});
+  return answer;
+}
 
 /**
  * What changed since a version. The server answers when something does, or after a while.

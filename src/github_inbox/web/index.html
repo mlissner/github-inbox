@@ -26,10 +26,14 @@
     <nav id="nav" aria-label="Folders and repositories"></nav>
     <main id="main" tabindex="-1">
       <div id="notice" role="status"></div>
+      <div id="unsent" role="status"></div>
       <div id="top"></div>
       <div id="list"><p class="empty">Loading your notifications</p></div>
     </main>
-    <aside id="pane" aria-label="Notification details" hidden></aside>
+    <aside id="pane" aria-label="Notification details" hidden>
+      <div id="thread"></div>
+      <form id="reply" aria-label="Reply" hidden></form>
+    </aside>
     <!-- columns.js keeps the values up to date -->
     <div id="sidebarsize" class="size" role="separator" aria-orientation="vertical" aria-valuenow="232" aria-label="Sidebar width" aria-controls="nav" tabindex="0" title="Drag to resize, double-click to reset"></div>
     <div id="detailssize" class="size" role="separator" aria-orientation="vertical" aria-valuenow="58" aria-label="Details width" aria-controls="pane" tabindex="0" title="Drag to resize, double-click to reset"></div>
