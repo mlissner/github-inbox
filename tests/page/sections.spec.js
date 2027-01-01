@@ -61,7 +61,7 @@ test('from an open thread, the first one of the next section opens', async ({
   await app.page.keyboard.press('e');
   await isOpen(app, DRIFT);
   await app.page.goBack();
-  await expect(app.details).toBeHidden();
+  await expect(app.thread).toBeHidden();
   await isAt(app, 'Your threads');
 });
 
@@ -81,7 +81,7 @@ test('from the list, no thread opens, and a second key does nothing', async ({
   await app.opener(LABELS).focus();
   await app.page.keyboard.press('e');
   await isAt(app, 'Your threads');
-  await expect(app.details).toBeHidden();
+  await expect(app.thread).toBeHidden();
   await expect(app.list).toBeFocused();
   await expect(app.list).toHaveCSS('outline-style', 'none'); // no ring around it all
   await app.page.keyboard.press('e');

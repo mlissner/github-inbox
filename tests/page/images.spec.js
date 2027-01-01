@@ -1,6 +1,6 @@
 // Images in comments. GitHub's image hosts are played by this file: nothing leaves.
 import { event, inbox } from '../js/sample.js';
-import { expect, test } from './app.js';
+import { boxOf, expect, test } from './app.js';
 
 /**
  * @import {App} from './app.js'
@@ -61,24 +61,6 @@ const loaded = (img) =>
   expect
     .poll(() => img.evaluate((it) => /** @type {HTMLImageElement} */ (it).naturalWidth))
     .toBeGreaterThan(0);
-
-/**
- * Where an element is. A redraw can replace it while the browser is being asked, and
- * there is no answer then, so this asks again.
- *
- * @param {import('@playwright/test').Locator} element
- */
-async function boxOf(element) {
-  let box = await element.boundingBox();
-  await expect
-    .poll(async () => {
-      box ??= await element.boundingBox();
-      return box;
-    })
-    .not.toBeNull();
-  if (!box) throw new Error('it is not on the page');
-  return box;
-}
 
 test('images load from GitHub, and from nowhere else', async ({ app }) => {
   const asked = await serveImages(app);
@@ -202,7 +184,7 @@ test('an image opens larger, and closes again', async ({ app }) => {
   await app.page.keyboard.press('Escape');
   await expect(large).toBeHidden();
   await expect(opener).toBeFocused();
-  await expect(app.details).toBeVisible();
+  await expect(app.thread).toBeVisible();
 });
 
 test('an image in a link follows the link', async ({ app }) => {

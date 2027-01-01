@@ -21,7 +21,7 @@ test('shortcuts: read, finish, undo', async ({ app }) => {
   await keyboard.press('z');
   await expect(app.row(LABELS)).toBeVisible();
   await keyboard.press('Escape');
-  await expect(app.details).toBeHidden();
+  await expect(app.thread).toBeHidden();
 });
 
 test('shortcuts act on the selected threads', async ({ app }) => {
@@ -72,7 +72,7 @@ test('the snooze menu takes the focus and gives it back', async ({ app }) => {
   await app.page.keyboard.press('Escape');
   await expect(menu).toBeHidden();
   await expect(app.details.getByRole('button', { name: 'Snooze' })).toBeFocused();
-  await expect(app.details).toBeVisible();
+  await expect(app.thread).toBeVisible();
 });
 
 test('the focus survives drawing the page again', async ({ app }) => {

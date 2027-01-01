@@ -207,6 +207,15 @@ The reloader's own code stays as it was until you start the app again, so keep i
 
 The page asks the server for everything that changed since the version it has. The server holds that request until something does, so updates appear without polling. If the app restarts, the page notices and loads everything again.
 
+### The columns
+
+The list and the details are always both there, and the details are blank while no thread is open. Opening or closing a thread therefore moves nothing, and a row has only one layout. There are two exceptions:
+
+- **In a window of up to 820 pixels** both don't fit, so a thread covers the list. This is the only place where the page depends on whether a thread is open: `#app.open` in `style.css`.
+- **The rules** take the place of both, because no thread opens beside them.
+
+In a window of up to 1180 pixels, the sidebar is behind a button to leave room for the two.
+
 ### The count on the tab's icon
 
 The icon shows how many unread threads need you. There is a file for each count in `web/icons`, and the page points its `<link rel="icon">` at the right one. Drawing them in the page instead would need `data:` or `blob:` images in the security policy, which would then allow them in comments too.
@@ -217,7 +226,7 @@ The count is a badge in the corner, in front of the tray. Browsers show the icon
 
 When you empty a section, the page goes on to the next. `sections.js` has their order, and `watchSection()` in `actions.js` decides whether you finished one. It compares the list before and after something that you do, and nothing else, so news from GitHub, a change to a rule or opening an empty section never moves you. Some choices here aren't obvious:
 
-- **The first thread of the next section opens**, if you finished this one from an open thread. That is how it goes within a section too. If you finished it from the list, or a thread would cover the list, you get the list. The focus is then on the list and not on a row, so that pressing <kbd>e</kbd> once too often does nothing.
+- **The first thread of the next section opens**, if you finished this one from an open thread. That is how it goes within a section too. If you finished it from the list, or the window is so narrow that a thread would cover the list, you get the list. The focus is then on the list and not on a row, so that pressing <kbd>e</kbd> once too often does nothing.
 - **A comment keeps its thread open**, since you may want to go on reading. Only the list beside it moves on.
 - **What the filter hides counts as left.** The list then says how many threads that is. The section that comes next, however, is one where the filter shows something.
 - **Undo goes back** to the section, and to the thread if you had it open. If you went elsewhere in the meantime, it leaves you there.
@@ -231,7 +240,7 @@ Sections, folders, repositories, searches, rules and open threads are steps in t
 - **Passing by isn't.** Running through the list with <kbd>j</kbd> and <kbd>k</kbd> is one step, and so is typing a search. When a thread leaves and the next one opens by itself, that one takes its place in the history. Undo puts it back.
 - **Closing a thread goes back** to the list it was opened from, so opening and closing threads leaves nothing behind. Forward opens it again.
 
-Going back brings a place back as you left it: how far it was scrolled, and what had the focus. A list that stayed in sight beside the thread isn't moved. A thread that is done or snoozed by now still opens, with the button that brings it back. One that the app no longer has gives its list, and a message.
+Going back brings a place back as you left it: how far it was scrolled, and what had the focus. A list that was already in sight isn't moved. A thread that is done or snoozed by now still opens, with the button that brings it back. One that the app no longer has gives its list, and a message.
 
 The address is always `/`, and the browser gets only a number for each entry. What a number means is in `sessionStorage`, which belongs to one tab. An address such as `/#owner/repo` would put the names of private repositories in the browser's history, which many browsers sync to other devices. The price is that a thread has no address to bookmark. The link with the ticket is replaced before anything else happens, so Back never returns to it.
 

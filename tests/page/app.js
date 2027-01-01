@@ -54,6 +54,8 @@ export class App {
     ]();
     this.list = page.getByRole('main');
     this.details = page.getByRole('complementary', { name: 'Notification details' });
+    /** The title of the open thread; the details are there without one too. */
+    this.thread = this.details.locator('[data-focus="details:title"]');
     this.folders = page.getByRole('navigation');
     this.message = page.locator('#toast');
   }
@@ -122,6 +124,24 @@ export class App {
   stop() {
     this.#process.kill();
   }
+}
+
+/**
+ * Where an element is. A redraw can replace it while the browser is being asked, and
+ * there is no answer then, so this asks again.
+ *
+ * @param {Locator} element
+ */
+export async function boxOf(element) {
+  let box = await element.boundingBox();
+  await expect
+    .poll(async () => {
+      box ??= await element.boundingBox();
+      return box;
+    })
+    .not.toBeNull();
+  if (!box) throw new Error('it is not on the page');
+  return box;
 }
 
 /** @typedef {{app: App}} Fixtures */

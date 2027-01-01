@@ -289,7 +289,7 @@ test('shortcuts stay out of the way', async ({ app }) => {
   await expect(app.row(LABELS)).toBeVisible();
   await app.page.keyboard.press('Escape');
   await expect(app.details.getByRole('heading', { name: LABELS })).toBeFocused();
-  await expect(app.details).toBeVisible();
+  await expect(app.thread).toBeVisible();
 });
 
 test('when the app has stopped, nothing typed is lost', async ({ app }) => {

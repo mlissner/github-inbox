@@ -95,7 +95,7 @@ test('keys and Done stay within the filter', async ({ app }) => {
   await app.page.keyboard.press('e');
   await expect(app.details.getByRole('heading', { name: NORTH })).toBeVisible();
   await app.page.keyboard.press('e');
-  await expect(app.details).toBeHidden();
+  await expect(app.thread).toBeHidden();
   await expect(app.list).toContainText('No PRs here');
 });
 

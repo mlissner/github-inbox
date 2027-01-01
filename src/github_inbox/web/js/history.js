@@ -60,8 +60,8 @@ const below = (row) =>
   row.getBoundingClientRect().top - $('main').getBoundingClientRect().top;
 
 /**
- * Where the list is. Pixels alone won't do: a list that became wider or narrower has rows
- * of another height, so the same distance leads to other rows.
+ * Where the list is. Pixels alone won't do: a divider or a resized window changes the
+ * height of the rows, so the same distance leads to other rows.
  *
  * @returns {Spot}
  */
