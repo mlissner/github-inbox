@@ -158,8 +158,10 @@ export const canStillMove = (reply) =>
  * @param {string} id
  * @param {Move} move
  * @param {() => void} onUndone
+ * @param {(undo: () => void) => void} onShown Runs when the page shows it as done. `undo` is
+ *   the one that the message came with.
  */
-export async function sendReply(id, move, onUndone) {
+export async function sendReply(id, move, onUndone, onShown) {
   const item = state.items.get(id);
   const old = replyTo(id);
   const joins = isSent(old);
@@ -179,11 +181,14 @@ export async function sendReply(id, move, onUndone) {
   say(progressOf(id), undo);
   sent.shown ||= closes;
   refresh();
+  if (sent.shown) onShown(undo);
   setTimeout(() => {
     if (state.sent.get(id) !== sent) return; // undone, or it failed
+    const before = sent.shown;
     sent.shown = true;
     reword(undo, progressOf(id));
     refresh();
+    if (!before) onShown(undo);
   }, SHOW_AFTER);
 
   try {

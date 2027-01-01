@@ -315,8 +315,11 @@ nav [aria-current="page"] small {
 main {
   overflow-y: auto;
   scroll-padding: 12px 0; /* main.js adds the height of #top */
-  outline: 0;
   position: relative;
+}
+/* It gets the focus only from the page, after going somewhere. A ring would surround it all. */
+main:focus-visible {
+  outline: 0;
 }
 /* Empty, it takes no room but stays on the page, or screen readers miss the next message. */
 #notice:not(:empty),

@@ -8,6 +8,7 @@ import { judge } from './judge.js';
 import { kindOf } from './kinds.js';
 import { later, seenUntil, UNMARKED } from './marks.js';
 import { afterReply } from './outcome.js';
+import { isIn } from './sections.js';
 import { iso } from './time.js';
 
 export const PAGE_SIZE = 100;
@@ -138,10 +139,8 @@ function searchable(item) {
 
 /** The threads in the list on the screen, in order. */
 export const listed = (kind = state.kind) =>
-  matching(kind).filter(
-    ({ box, tab }) =>
-      box === state.view &&
-      (box !== 'inbox' || state.tab === 'all' || tab === state.tab),
+  matching(kind).filter((thread) =>
+    state.view === 'inbox' ? isIn(thread, state.tab) : thread.box === state.view,
   );
 
 /** How many more threads the list would have without the filter. */
@@ -206,8 +205,7 @@ function takeReplies(replies, keep) {
 /** Where to start: the first section with something to show. @returns {Tab | 'all'} */
 function firstTab() {
   /** @param {Tab} tab */
-  const has = (tab) =>
-    matching().some((thread) => thread.box === 'inbox' && thread.tab === tab);
+  const has = (tab) => matching().some((thread) => isIn(thread, tab));
   if (has('needs')) return 'needs';
   return has('yours') ? 'yours' : 'all';
 }

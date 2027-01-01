@@ -9,26 +9,36 @@ import { saveAction, saveRules, saveUndo } from './connection.js';
 import { $ } from './dom.js';
 import { saveKind } from './kinds.js';
 import { markAfter, UNMARKED } from './marks.js';
-import { listed, PAGE_SIZE, redraw, rejudge, state, threadOf } from './state.js';
+import { nameOf, sectionAfter } from './sections.js';
+import {
+  listed,
+  matching,
+  PAGE_SIZE,
+  redraw,
+  rejudge,
+  state,
+  threadOf,
+} from './state.js';
 import { iso, when } from './time.js';
-import { say } from './toast.js';
+import { addTo, say } from './toast.js';
 import { count } from './words.js';
 
 /* ---------- moving around ---------- */
 
-/** @param {{view?: Box | 'rules', repo?: string, tab?: Tab | 'all', kind?: Kind}} to */
+/** @param {{view?: Box | 'rules', repo?: string, tab?: Tab | 'all', kind?: Kind, openId?: string}} to */
 export function show({
   view = 'inbox',
   repo = '',
   tab = state.tab,
   kind = state.kind,
+  openId = '',
 }) {
   Object.assign(state, {
     view,
     repo,
     tab,
     kind,
-    openId: '',
+    openId,
     menuOpen: false,
     limit: PAGE_SIZE,
   });
@@ -92,6 +102,49 @@ export function closeThread() {
   redraw();
 }
 
+/* ---------- finishing a section ---------- */
+
+/**
+ * Watches whether a change that you make finishes the section on the screen. Call it
+ * before the change.
+ *
+ * @param {string[]} ids The threads that you change.
+ * @returns {(undo: () => void, keepOpen?: boolean) => (() => void) | undefined} Call this
+ *   after the change. If nothing is left in the section, it goes on to the next one and
+ *   returns the way back, for Undo. `undo` is the one that the message came with.
+ */
+export function watchSection(ids) {
+  const { view, tab, repo, query, openId } = state;
+  /** @param {typeof tab} section Whether you are still there, and didn't go elsewhere. */
+  const at = (section) =>
+    state.view === 'inbox' &&
+    state.tab === section &&
+    state.repo === repo &&
+    !state.query;
+  const counts =
+    view === 'inbox' &&
+    tab !== 'all' &&
+    !query && // no more matches doesn't mean that nothing is left
+    listed().some((thread) => ids.includes(thread.item.id));
+
+  return (undo, keepOpen = false) => {
+    // what the filter hides is left, too
+    if (!counts || !at(tab) || listed('').length) return undefined;
+    const next = sectionAfter(tab, matching());
+    const active = document.activeElement;
+    const stays = keepOpen && $('pane').contains(active);
+    // otherwise it would go to a row in the next section, and a key would act on that
+    if (!stays && active instanceof HTMLElement) active.blur();
+    show({ repo, tab: next, openId: keepOpen ? state.openId : '' });
+    if (!stays) $('main').focus({ preventScroll: true });
+    addTo(undo, `Now showing ${nameOf(next)}.`);
+    return () => {
+      if (at(next))
+        show({ repo, tab, openId: state.openId || (keepOpen ? '' : openId) });
+    };
+  };
+}
+
 /* ---------- changing threads ---------- */
 
 /** @type {Record<Action, string>} */
@@ -115,6 +168,9 @@ const DID = {
 export function act(action, ids, { until = '', quiet = false } = {}) {
   const now = iso(Date.now());
   const order = listed().map((thread) => thread.item.id);
+  const moveOn = watchSection(ids);
+  /** @type {(() => void) | undefined} */
+  let moveBack;
   /** What was on screen: the server covers no more than that. @type {Record<string, string>} */
   const versions = {};
   /** @type {Map<string, Mark>} */
@@ -129,19 +185,23 @@ export function act(action, ids, { until = '', quiet = false } = {}) {
   }
   const acted = saveAction(action, versions, until);
   rejudge();
+  const undo = () => {
+    for (const [id, mark] of old) state.marks.set(id, mark);
+    saveUndo([...old.keys()], acted);
+    rejudge();
+    moveBack?.();
+    redraw();
+  };
   if (!quiet) {
     state.checked.clear();
     const what = DID[action] + (until && when(until));
-    const undo = () => {
-      for (const [id, mark] of old) state.marks.set(id, mark);
-      saveUndo([...old.keys()], acted);
-      rejudge();
-      redraw();
-    };
     say(ids.length > 1 ? `${what}, ${count(ids.length, 'thread')}` : what, undo);
   }
   const leaves = action !== 'read' && action !== 'unread';
-  if (leaves && ids.includes(state.openId)) openNext(order, ids);
+  const opensNext = ids.includes(state.openId);
+  if (leaves) moveBack = moveOn(undo, !opensNext);
+  if (moveBack) return;
+  if (leaves && opensNext) openNext(order, ids);
   else redraw();
 }
 

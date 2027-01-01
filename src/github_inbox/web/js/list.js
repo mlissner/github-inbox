@@ -1,7 +1,7 @@
 /**
  * The middle of the page: sections, the bar for the whole list, and a row per thread.
  *
- * @import {Item, Tab, Thread} from './types.js'
+ * @import {Item, Thread} from './types.js'
  */
 import { filter, openThread, show, showRules } from './actions.js';
 import { actionButtons } from './buttons.js';
@@ -9,6 +9,7 @@ import { $, h, present } from './dom.js';
 import { icon } from './icons.js';
 import { KINDS, kindOf, NOUNS } from './kinds.js';
 import { face } from './people.js';
+import { isIn, SECTIONS } from './sections.js';
 import {
   allThreads,
   hiddenByFilter,
@@ -21,14 +22,6 @@ import {
 import { timeAgo } from './status.js';
 import { day, when } from './time.js';
 import { alsoHappened, count, kindWord, shortRepo } from './words.js';
-
-/** @type {[tab: Tab | 'all', label: string, about: string][]} */
-const TABS = [
-  ['needs', 'Needs you', 'Mentions, reviews and assignments waiting on you'],
-  ['yours', 'Your threads', 'Threads you opened, joined or are assigned to'],
-  ['watching', 'Watching', 'Everything else in your repositories'],
-  ['all', 'All', 'The whole inbox'],
-];
 
 /** @type {Record<string, string>} */
 const ABOUT = {
@@ -66,13 +59,13 @@ export function drawList() {
 /* ---------- above the list ---------- */
 
 function tabs() {
-  const inbox = matching().filter((thread) => thread.box === 'inbox');
+  const threads = matching();
   return h(
     'div',
     { class: 'tabs', role: 'group', 'aria-label': 'Inbox sections' },
-    TABS.map(([key, label, about]) => {
-      const unread = inbox.filter(
-        (thread) => thread.unread && (key === 'all' || thread.tab === key),
+    SECTIONS.map(([key, label, about]) => {
+      const unread = threads.filter(
+        (thread) => thread.unread && isIn(thread, key),
       ).length;
       return h(
         'button',
