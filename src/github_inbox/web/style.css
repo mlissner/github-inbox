@@ -1270,6 +1270,27 @@ aside details > .btn {
   padding: 0 8px;
   font-size: 14px;
 }
+#tip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid #4a4652;
+  border-radius: 6px;
+  background: var(--raise);
+  color: var(--soft);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#tip kbd {
+  margin-left: 7px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--side);
+  color: var(--ink);
+  font-size: 11px;
+}
 #toast {
   position: fixed;
   bottom: 20px;

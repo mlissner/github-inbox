@@ -57,6 +57,26 @@ const SHORTCUTS = {
   '?': () => $as('help', HTMLDialogElement).showModal(),
 };
 
+/** Shortcuts that act on threads, perhaps on others than the button beside the mouse. */
+const ON_THREADS = ['e', 's', 'm', 'u', 'x'];
+
+/**
+ * The key that does the same as a control, or '' if there is none right now. In a row,
+ * "e" is the key for Done only if it would finish that thread and not the open one.
+ *
+ * @param {HTMLElement} control
+ */
+export function keyFor(control) {
+  const { key = '' } = control.dataset;
+  if (!ON_THREADS.includes(key)) return key;
+  /** @type {HTMLElement | null} */
+  const row = control.closest('.row');
+  const own = row ? row.dataset.id : $('thread').contains(control) && state.openId;
+  if (!own) return key; // above the list, for the selected threads
+  const ids = key === 'x' ? [currentId()] : targets();
+  return ids.length === 1 && ids[0] === own ? key : '';
+}
+
 /** @param {'done' | 'unsubscribe' | 'unread'} action */
 function onTargets(action) {
   const ids = targets();

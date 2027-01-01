@@ -22,6 +22,7 @@ import { drawWith, redraw, rejudge, state } from './state.js';
 import { drawStatus, refreshTimes } from './status.js';
 import { drawTabIcon } from './tab-icon.js';
 import { say, setUpToast } from './toast.js';
+import { followControl, setUpTooltips } from './tooltips.js';
 
 drawWith(({ details = true } = {}) => {
   look();
@@ -41,6 +42,7 @@ drawWith(({ details = true } = {}) => {
   keepScroll();
   drawStatus();
   drawTabIcon();
+  followControl();
   record();
 });
 
@@ -102,6 +104,7 @@ setUpPopover();
 setUpReactions(() => state.openId);
 setUpReply();
 setUpToast();
+setUpTooltips();
 
 // Snoozes end and times grow old while nothing else happens.
 setInterval(() => {

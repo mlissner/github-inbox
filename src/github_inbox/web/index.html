@@ -18,7 +18,7 @@
       <h1>GitHub inbox</h1>
       <label class="search">
         <span class="sr">Search notifications</span>
-        <input id="q" data-focus="search" type="search" placeholder="Search titles, people, comments" autocomplete="off">
+        <input id="q" data-focus="search" data-tip="Search" data-key="/" type="search" placeholder="Search titles, people, comments" autocomplete="off">
       </label>
       <div class="sync">
         <span id="fresh">Loading</span>
@@ -42,15 +42,16 @@
   </div>
   <div id="toast" role="status"></div>
   <div id="pop" role="dialog" hidden></div>
+  <div id="tip" popover="manual" aria-hidden="true"></div>
   <dialog id="help" aria-labelledby="helptitle">
     <h2 id="helptitle">Keyboard shortcuts</h2>
     <dl id="keys"></dl>
-    <form method="dialog"><button type="submit" class="btn">Close</button></form>
+    <form method="dialog"><button type="submit" class="btn" data-tip="Close" data-key="Esc">Close</button></form>
   </dialog>
   <dialog id="picture" aria-label="Image">
     <form method="dialog">
       <span id="original"></span>
-      <button type="submit" class="btn">Close</button>
+      <button type="submit" class="btn" data-tip="Close" data-key="Esc">Close</button>
     </form>
     <div id="enlarged"></div>
   </dialog>

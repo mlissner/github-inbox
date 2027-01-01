@@ -197,7 +197,7 @@ function row(thread) {
       class: ['row', unread && 'new', open && 'sel'].filter(Boolean).join(' '),
       data: { id },
     },
-    h('label', { class: 'ck' }, box),
+    h('label', { class: 'ck', data: { tip: 'Select', key: 'x' } }, box),
     h(
       'button',
       {
