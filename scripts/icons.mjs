@@ -23,7 +23,6 @@ const SHAPES = {
   '7': { box: [29, 0, 534, 700], path: 'M99 0 356 552H29V700H534V584L277 0Z' },
   '8': { box: [36, -12, 575, 712], path: 'M304 -12Q217 -12 157 12Q97 37 66 80Q36 124 36 182Q36 245 66 293Q96 340 156 367Q108 391 83 430Q57 470 57 522Q57 578 86 621Q115 664 170 688Q225 712 305 712Q384 712 439 688Q495 664 524 621Q554 578 554 522Q554 470 528 430Q503 391 454 367Q513 341 544 293Q575 245 575 182Q575 124 544 80Q513 37 453 12Q394 -12 304 -12ZM305 121Q351 121 381 145Q410 168 410 204Q410 246 381 272Q351 297 305 297Q275 297 251 286Q228 274 214 253Q201 232 201 204Q201 180 214 161Q228 143 251 132Q275 121 305 121ZM305 420Q345 420 371 444Q397 467 397 503Q397 539 371 562Q345 584 305 584Q265 584 239 562Q214 539 214 503Q214 467 239 444Q265 420 305 420Z' },
   '9': { box: [30, -13, 553, 711], path: 'M288 711Q358 711 408 686Q458 662 490 618Q522 574 537 515Q553 457 553 388Q553 312 537 240Q521 169 487 111Q453 54 396 21Q340 -13 259 -13Q202 -13 149 3Q96 19 53 49L130 167Q161 146 196 137Q231 128 258 128Q324 128 365 188Q405 248 403 381L436 362Q412 311 367 278Q321 246 257 246Q191 246 140 278Q88 310 59 365Q30 419 30 485Q30 551 61 602Q93 653 151 682Q209 711 288 711ZM287 576Q259 576 237 563Q215 550 203 528Q190 506 190 477Q190 449 203 426Q215 402 237 389Q259 375 287 375Q315 375 337 389Q359 402 372 426Q385 449 385 477Q385 506 372 528Q359 550 337 563Q315 576 287 576Z' },
-  '+': { box: [85, 65, 551, 531], path: 'M256 65V531H380V65ZM85 236V360H551V236Z' },
 };
 
 /** @param {number} n */
@@ -43,46 +42,61 @@ function draw(digit, left, width, top, bottom) {
   return `<path transform="matrix(${move.join(' ')})" d="${path}"/>`;
 }
 
-/** The tray of icon.svg at its usual size, moved up and left to make room. */
+/** The outline of icon.svg's tray, moved up and left. Its inner line would be clutter. */
 const TRAY =
-  '<path transform="translate(-1.5 -2.5) scale(.6667)" d="M5.5 12.5l2-6.5h9l2 6.5V18h-13zM5.5 12.5h4l.8 2h3.4l.8-2h4" fill="none" stroke="#2a0e07" stroke-width="1.7" stroke-linejoin="round"/>';
+  '<path transform="translate(-1.5 -2.5) scale(.6667)" d="M5.5 12.5l2-6.5h9l2 6.5V18h-13z" fill="none" stroke="#2a0e07" stroke-width="1.9" stroke-linejoin="round"/>';
+
+/**
+ * The digits of a count, 9 of the icon's 16 pixels high, and how wide a badge they need.
+ * Fewer pixels were too small to read in a tab.
+ *
+ * @param {number} count
+ */
+function badge(count) {
+  if (count > MOST) {
+    const nines = draw('9', 1, 5, 6, 15) + draw('9', 6.4, 5, 6, 15);
+    return {
+      width: 16,
+      digits: `${nines}<path d="M13 9h1v1h1v1h-1v1h-1v-1h-1v-1h1z"/>`,
+    };
+  }
+  const text = [...String(count)];
+  const widths = text.map((digit) => (digit === '1' ? 3.7 : 6));
+  const all = widths.reduce((sum, width) => sum + width, text.length - 1);
+  const width = Math.max(10, all + 2);
+  let left = 16 - (width + all) / 2;
+  const digits = text.map((digit, i) => {
+    const shape = draw(digit, left, widths[i], 6, 15);
+    left += widths[i] + 1;
+    return shape;
+  });
+  return { width, digits: digits.join('') };
+}
 
 /**
  * The tray with a badge in the corner. Browsers show it 16 pixels wide, so the badge and
  * its digits start and end on whole pixels from top to bottom, which keeps them sharp.
  *
- * @param {string} text
+ * @param {number} count
  */
-function icon(text) {
-  const long = text.length > 2;
-  const gap = long ? 0.4 : 0.8;
-  /** @type {Record<string, number>} */
-  const narrow = { 1: 2.6, '+': 3 };
-  const widths = [...text].map((digit) => narrow[digit] ?? 4);
-  const all = widths.reduce((sum, width) => sum + width + gap, -gap);
-  const width = Math.max(8, all + (long ? 2.4 : 3));
+function icon(count) {
+  const { width, digits } = badge(count);
   const x = 16 - width;
-  let left = x + (width - all) / 2;
-  const digits = [...text].map((digit, i) => {
-    const [top, bottom] = digit === '+' ? [10.5, 13.5] : [9, 15];
-    const shape = draw(digit, left, widths[i], top, bottom);
-    left += widths[i] + gap;
-    return shape;
-  });
+  const words = count > MOST ? `${MOST}+` : count;
   return [
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">',
-    `<title>GitHub inbox, ${text} unread</title>`,
+    `<title>GitHub inbox, ${words} unread</title>`,
     `<rect width="16" height="16" rx="4" fill="#ff8166"/>${TRAY}`,
     // keeps the tray clear of the badge
-    `<rect x="${short(x - 1)}" y="7" width="${short(width + 1)}" height="9" rx="4" fill="#ff8166"/>`,
-    `<rect x="${short(x)}" y="8" width="${short(width)}" height="8" rx="4" fill="#b3140f"/>`,
-    `<g fill="#fff">${digits.join('')}</g></svg>\n`,
+    `<rect x="${short(x - 1)}" y="4" width="${short(width + 1)}" height="12" rx="4" fill="#ff8166"/>`,
+    `<rect x="${short(x)}" y="5" width="${short(width)}" height="11" rx="3.5" fill="#b3140f"/>`,
+    `<g fill="#fff">${digits}</g></svg>\n`,
   ].join('');
 }
 
 /** @type {Record<string, string>} */
-const files = { 'needs-more.svg': icon(`${MOST}+`) };
-for (let n = 1; n <= MOST; n++) files[`needs-${n}.svg`] = icon(String(n));
+const files = { 'needs-more.svg': icon(MOST + 1) };
+for (let n = 1; n <= MOST; n++) files[`needs-${n}.svg`] = icon(n);
 
 /** @param {URL} url */
 function read(url) {
