@@ -2,7 +2,7 @@
  * The local server. Every request the page makes goes through here, with the key that
  * signs it in. access.py says why that isn't a cookie.
  *
- * @import {ThreadEvent, Update} from './types.js'
+ * @import {ReactionContent, Reactions, ThreadEvent, Update} from './types.js'
  */
 
 /** How long to wait for an app that is restarting, and between attempts. In ms. */
@@ -14,9 +14,9 @@ const SILENCE = 45e3;
 const KEY = 'github-inbox-key';
 
 export class RequestError extends Error {
-  /** @param {number} status */
-  constructor(status) {
-    super(`The app answered ${status}`);
+  /** @param {number} status @param {string} [reason] What the app says went wrong. */
+  constructor(status, reason) {
+    super(reason || `The app answered ${status}`);
     this.status = status;
     this.signedOut = status === 403;
   }
@@ -60,8 +60,10 @@ async function request(path, options = {}) {
     const headers = { ...options.headers, Authorization: `Bearer ${key}` };
     const response = await fetch(`/api/${path}`, { ...options, headers });
     if (response.ok) return response.json();
-    if (response.status !== 503 || Date.now() > giveUp)
-      throw new RequestError(response.status);
+    if (response.status !== 503 || Date.now() > giveUp) {
+      const answer = await response.json().catch(() => null);
+      throw new RequestError(response.status, answer?.error);
+    }
     await new Promise((done) => setTimeout(done, RETRY));
   }
 }
@@ -83,6 +85,29 @@ export const post = (path, body = {}, options = {}) =>
  * @returns {Promise<{events: ThreadEvent[]}>}
  */
 export const earlierIn = (id) => request(`earlier?id=${encodeURIComponent(id)}`);
+
+/** @typedef {{reactions: Record<string, Reactions>}} Found By the node_id of a text. */
+
+/**
+ * The reactions to some texts of a thread. The app asks GitHub for them each time.
+ *
+ * @param {string} id
+ * @param {string[]} texts
+ * @returns {Promise<Found>}
+ */
+export const reactionsIn = (id, texts) => post('reactions', { id, texts });
+
+/**
+ * Adds your reaction to a text or takes it back.
+ *
+ * @param {string} id
+ * @param {string} text
+ * @param {ReactionContent} content
+ * @param {boolean} on
+ * @returns {Promise<Found>}
+ */
+export const react = (id, text, content, on) =>
+  post('react', { id, text, content, on });
 
 /** @type {Promise<unknown>} */
 let queue = Promise.resolve();

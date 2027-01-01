@@ -12,10 +12,23 @@
  * @property {string} source What the text shows.
  * @property {string} address Where GitHub serves it.
  *
+ * @typedef {'THUMBS_UP' | 'THUMBS_DOWN' | 'LAUGH' | 'HOORAY' | 'CONFUSED' | 'HEART' | 'ROCKET' | 'EYES'} ReactionContent
+ *
+ * @typedef {object} ReactionGroup Everyone who reacted with one emoji.
+ * @property {ReactionContent} content
+ * @property {number} count
+ * @property {boolean} mine Whether you are one of them.
+ * @property {string[]} people The first of the others.
+ *
+ * @typedef {object} Reactions The reactions to one text.
+ * @property {boolean} allowed Whether you may react.
+ * @property {ReactionGroup[]} groups Only emoji that someone used.
+ *
  * @typedef {object} CodeComment A comment on a line of code.
  * @property {string} path
  * @property {number | null} line
  * @property {string} text In Markdown, like every text here.
+ * @property {string} [node_id] To ask for its reactions. Missing in what was saved long ago, as below.
  * @property {Reference[]} [references] Missing in what was saved long ago, here and below.
  * @property {Image[]} [images]
  * @property {string} url
@@ -26,6 +39,7 @@
  * @property {string} actor A login, or the plain name of a commit's author.
  * @property {string} at
  * @property {string} text
+ * @property {string} [node_id] Empty if there is no text that can have reactions.
  * @property {Reference[]} [references]
  * @property {Image[]} [images]
  * @property {string} url
@@ -65,6 +79,7 @@
  * @property {string} state open, draft, merged, closed, not planned, failed or ''.
  * @property {string} author
  * @property {string} description
+ * @property {string} [node_id] Of the issue or pull request.
  * @property {Reference[]} [references] In the description.
  * @property {Image[]} [images] In the description.
  * @property {string} created_at

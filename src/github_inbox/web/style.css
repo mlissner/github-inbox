@@ -1012,6 +1012,60 @@ aside {
   padding: 0 3px;
   font-weight: 600;
 }
+.reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.reactions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  max-width: 100%;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: none;
+  color: var(--soft);
+  font-size: 13px;
+}
+.reactions button:disabled {
+  cursor: default;
+}
+.reactions button:enabled:hover {
+  background: var(--raise);
+  color: var(--ink);
+}
+.reactions [aria-pressed="true"] {
+  border-color: #7a5148;
+  background: var(--sel);
+  color: var(--ink);
+}
+.reactions .who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reactions .add {
+  justify-content: center;
+  width: 26px;
+  padding: 0;
+  border-color: transparent;
+  color: var(--dim);
+}
+/* alone, its icon lines up with the text above */
+.reactions .add:first-child {
+  margin-left: -4px;
+}
+.emoji {
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+}
+.il .reactions {
+  margin: 0;
+  padding: 0 10px 8px;
+}
 .picture {
   display: inline-block;
   max-width: 100%;
@@ -1107,6 +1161,12 @@ aside details .ev {
 aside details > .md {
   padding-bottom: 20px;
 }
+aside details > .reactions {
+  padding-bottom: 16px;
+}
+aside details > .md:has(+ .reactions) {
+  padding-bottom: 0;
+}
 aside details > .note {
   margin: 0 0 16px;
 }
@@ -1155,6 +1215,41 @@ aside details > .btn {
 #pop [aria-pressed="true"] {
   color: var(--accent);
   font-weight: 600;
+}
+.palette {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+}
+#pop .palette button {
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font-size: 18px;
+}
+#pop .palette [aria-pressed="true"] {
+  background: #5a3a36;
+}
+#pop .palette button:hover,
+#pop .palette button:focus-visible {
+  background: #4a4652;
+}
+.everyone {
+  list-style: none;
+  max-height: 40vh;
+  overflow-y: auto;
+  margin: 6px 0 0;
+  padding: 8px 10px 4px;
+  border-top: 1px solid #4a4652;
+  color: var(--soft);
+  font-size: 13px;
+}
+.everyone li {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
 }
 #pop form {
   display: flex;
@@ -1427,6 +1522,13 @@ kbd {
   .icon {
     width: 42px;
     height: 42px;
+  }
+  .reactions button {
+    height: 32px;
+    border-radius: 16px;
+  }
+  .reactions .add {
+    width: 32px;
   }
   .row .ti {
     flex-wrap: wrap;

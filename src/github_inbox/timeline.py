@@ -125,6 +125,7 @@ class Timeline:
         )
         if name == "commented":
             event = self._add("comment", who, at, raw.get("body"), raw["html_url"])
+            event["node_id"] = raw.get("node_id") or ""
             event["references"] = find_references(raw.get("body_html"))
             event["images"] = find_images(raw.get("body_html"))
             self._note_mentions(event, [raw.get("body")])
@@ -160,6 +161,7 @@ class Timeline:
         event = self._add(
             kind, raw.get("user"), at, raw.get("body"), raw.get("html_url", "")
         )
+        event["node_id"] = raw.get("node_id") or ""
         event["references"] = find_references(raw.get("body_html"))
         event["images"] = find_images(raw.get("body_html"))
         self._attach_code(event, comments, [raw.get("body")])
@@ -235,6 +237,7 @@ def code_comment(raw: Raw, limit: int) -> CodeComment:
         "path": raw["path"],
         "line": raw.get("line") or raw.get("original_line"),
         "text": tidy(raw.get("body"), limit),
+        "node_id": raw.get("node_id") or "",
         "references": find_references(raw.get("body_html")),
         "images": find_images(raw.get("body_html")),
         "url": raw["html_url"],

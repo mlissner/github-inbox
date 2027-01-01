@@ -227,6 +227,29 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(status, 502)
         self.assertIn("could not be reached", json.loads(body)["error"])
 
+    def test_reactions(self) -> None:
+        self.engine.fetch_thread("acme/atlas#1")
+        issue = {"id": "acme/atlas#1", "text": "I_1", "content": "HEART", "on": True}
+        for path, body, expected in (
+            ("reactions", {"id": "acme/atlas#1", "texts": ["I_1"]}, 200),
+            ("reactions", {"id": "acme/atlas#1", "texts": [["I_1"]]}, 400),
+            ("reactions", {"id": "acme/atlas#1"}, 400),
+            ("react", issue, 200),
+            ("react", {**issue, "on": False}, 200),
+            ("react", {**issue, "content": "PIZZA"}, 400),
+            ("react", {**issue, "text": "I_999"}, 400),
+        ):
+            with self.subTest(path=path, body=body):
+                status = self.status("POST", f"/api/{path}", body=json.dumps(body))
+                self.assertEqual(status, expected)
+        stranger = {"Origin": self.origin}
+        self.assertEqual(self.status("POST", "/api/react", stranger, "{}"), 403)
+        refusal = github.GitHubError(403, "GitHub refused: it is locked")
+        with mock.patch.object(self.engine, "react", side_effect=refusal):
+            status, _, answer = self.ask("POST", "/api/react", body=json.dumps(issue))
+        self.assertEqual(status, 502)
+        self.assertIn("it is locked", json.loads(answer)["error"])
+
     def test_other_host_names_are_refused(self) -> None:
         """A website can point its own name here, but the browser still sends it."""
         for host in (

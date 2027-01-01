@@ -18,6 +18,7 @@ GitHub's API
      │       sync.py decides what changed on which side
      │       replies.py sends comments, closes and reopens
      │       people.py finds whom you can mention
+     │       reactions.py gets emoji reactions, and adds yours
      │
  inbox.py    holds the threads, what you did with them, and your rules
      │       store.py saves it all in one SQLite file
@@ -142,10 +143,23 @@ The page keeps the text box out of its redraws, so news from GitHub doesn't dist
 
 Typing `@` lists the people in the thread first, from what the page already has. The others come from `GET /api/people`, which makes the app ask GitHub at the first `@` in a repository. `people.py` then keeps the answer in memory for a day, so a day of writing in one repository takes two or three requests:
 
-- **People** come from GraphQL's `mentionableUsers`. This is the app's only use of GraphQL, because REST has no such list and gives names only one person at a time. GraphQL has a request limit of its own, so it is kept out of the count that background loading goes by. The app reads at most 500 people.
+- **People** come from GraphQL's `mentionableUsers`. REST has no such list, and gives names only one person at a time. GraphQL has a request limit of its own, so it is kept out of the count that background loading goes by. The app reads at most 500 people.
 - **Teams** come from the organization, or for a private repository from the repository, because GitHub notifies only teams that can read it. If the login may not see them, they are left out.
 
 A mention needs nothing special when it is sent: GitHub finds it in the text.
+
+## Reactions
+
+GitHub tells nobody about a reaction: there is no notification, and the thread's version stays the same. A saved copy would therefore grow old unnoticed, so the app doesn't save reactions. What it saves with each text is GitHub's `node_id` for it. The page asks `POST /api/reactions` for the reactions to the texts on the screen:
+
+- when you open a thread, and when older comments or new ones appear in it
+- when you come back to the page after a minute or more
+
+`reactions.py` passes on only texts that are in that thread. It uses GraphQL, for two reasons: one request covers 50 texts with the names of who reacted, where REST takes one request for each text, and REST has no reactions to the summary of a review. The names stop at 20 for each emoji, and the count includes everyone. Texts saved by a version of the app that didn't have reactions get theirs the next time the thread's details are fetched, for example when you open it.
+
+Your own reaction is sent at once with `addReaction` or `removeReaction`. It doesn't wait for Undo, as it notifies nobody and another click takes it back. It isn't saved and tried again either: if GitHub refuses it or can't be reached, the page shows the reactions as they were, says why, and asks GitHub what is there now. Both changes can safely be repeated, because they say what should be the case and not what to switch.
+
+The page shows your reaction before GitHub has it. `reactions.js` ignores an answer about a text that was asked for before your latest change to it, since that answer may not have it. The line for reactions is there from the start, so the text doesn't move when they arrive.
 
 ## Keeping it private
 

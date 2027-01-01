@@ -9,10 +9,18 @@ import urllib.error
 import urllib.request
 from email.message import Message
 from email.utils import parsedate_to_datetime
-from typing import Any, override
+from typing import Any, get_args, override
 from urllib.parse import urlsplit
 
-from .model import Mentionable, Notification, iso, utc_now
+from .model import (
+    Mentionable,
+    Notification,
+    ReactionContent,
+    ReactionGroup,
+    Reactions,
+    iso,
+    utc_now,
+)
 from .programs import find_program
 
 API = os.environ.get("GITHUB_INBOX_API", "https://api.github.com")
@@ -31,6 +39,29 @@ query($owner: String!, $name: String!, $after: String) {
   }
 }
 """
+MAX_TEXTS = 50  # whose reactions one request asks for
+REACTIONS = """
+fragment reactions on Reactable {
+  viewerCanReact
+  reactionGroups {
+    content
+    viewerHasReacted
+    reactors(first: 20) {
+      totalCount
+      nodes { ... on Actor { login } }
+    }
+  }
+}
+"""
+FIND_REACTIONS = "query($ids: [ID!]!) { nodes(ids: $ids) { ...reactions } }" + REACTIONS
+REACT = (
+    """
+mutation($id: ID!, $content: ReactionContent!) {
+  %s(input: {subjectId: $id, content: $content}) { subject { ...reactions } }
+}
+"""
+    + REACTIONS
+)
 
 
 class GitHubError(Exception):
@@ -279,12 +310,7 @@ class GitHub:
         private, after = False, None
         for _ in range(MAX_PEOPLE_PAGES):
             variables = {"owner": owner, "name": name, "after": after}
-            body = {"query": PEOPLE, "variables": variables}
-            answer = self._request("POST", "/graphql", body)[0]
-            repository = (answer.get("data") or {}).get("repository")
-            if not repository:  # GraphQL reports errors with status 200
-                reason = _message(answer) or "it gave no list of people"
-                raise GitHubError(403, f"GitHub refused: {reason}")
+            repository = self._graphql(PEOPLE, variables, "repository")
             private, people = repository["isPrivate"], repository["mentionableUsers"]
             found += [
                 {
@@ -318,6 +344,41 @@ class GitHub:
             }
             for team in self.get_all(path)
         ]
+
+    # ---- reactions: only GraphQL has them for reviews, and for many texts at once ----
+
+    def reactions(self, node_ids: list[str], me: str) -> dict[str, Reactions]:
+        """The reactions to these texts. One that is gone is left out."""
+        found: dict[str, Reactions] = {}
+        for start in range(0, len(node_ids), MAX_TEXTS):
+            ids = node_ids[start : start + MAX_TEXTS]
+            # In the order of the ids, with null for what is gone.
+            nodes = self._graphql(FIND_REACTIONS, {"ids": ids}, "nodes")
+            for node_id, node in zip(ids, nodes, strict=True):
+                if node:
+                    found[node_id] = _reactions(node, me)
+        return found
+
+    def react(self, node_id: str, content: str, on: bool, me: str) -> Reactions:
+        """Add or take back a reaction. The answer has everyone's."""
+        if content not in get_args(ReactionContent):
+            raise ValueError("unknown reaction")
+        change = "addReaction" if on else "removeReaction"
+        variables = {"id": node_id, "content": content}
+        subject = self._graphql(REACT % change, variables, change)["subject"]
+        if not subject:
+            raise GitHubError(502, "GitHub didn’t confirm the reaction.")
+        return _reactions(subject, me)
+
+    def _graphql(self, query: str, variables: dict[str, Any], field: str) -> Any:
+        """One field of the answer. GraphQL reports errors with status 200."""
+        body = {"query": query, "variables": variables}
+        answer = self._request("POST", "/graphql", body)[0]
+        found = (answer.get("data") or {}).get(field)
+        if not found:
+            reason = _message(answer) or "it gave no answer"
+            raise GitHubError(403, f"GitHub refused: {reason}")
+        return found
 
     # ---- changing notifications ----
 
@@ -368,6 +429,26 @@ class GitHub:
         """Close or reopen. `reason` is for issues, which close for one."""
         body = {"state": state, **({"state_reason": reason} if reason else {})}
         return self._request("PATCH", _issue(repo, number), body)[0]
+
+
+def _reactions(subject: Any, me: str) -> Reactions:
+    groups: list[ReactionGroup] = []
+    for group in subject.get("reactionGroups") or []:
+        reactors = group["reactors"]
+        if not reactors["totalCount"] or group["content"] not in get_args(
+            ReactionContent
+        ):
+            continue
+        logins = [who["login"] for who in reactors["nodes"] if who and "login" in who]
+        groups.append(
+            {
+                "content": group["content"],
+                "count": reactors["totalCount"],
+                "mine": group["viewerHasReacted"],
+                "people": [who for who in logins if who.lower() != me.lower()],
+            }
+        )
+    return {"allowed": subject["viewerCanReact"], "groups": groups}
 
 
 def _issue(repo: str, number: int) -> str:

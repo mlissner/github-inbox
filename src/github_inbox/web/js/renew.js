@@ -6,6 +6,7 @@ import { saving } from './api.js';
 import { pressing } from './connection.js';
 import { $, $as } from './dom.js';
 import { popoverOpen } from './popover.js';
+import { reacting } from './reactions.js';
 
 const build = document.querySelector('meta[name=build]')?.getAttribute('content');
 let outOfDate = false;
@@ -29,7 +30,7 @@ function renewWhenIdle() {
 function busy() {
   const field = document.activeElement;
   const writing = field instanceof HTMLTextAreaElement && field.value !== '';
-  if (saving() || writing || $('toast').hasChildNodes()) return true;
+  if (saving() || reacting() || writing || $('toast').hasChildNodes()) return true;
   if (!document.hasFocus()) return false;
   return (
     pressing() ||

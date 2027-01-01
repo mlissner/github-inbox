@@ -160,6 +160,6 @@ for (const type of ['pointerup', 'pointercancel', 'blur'])
 /** Whether a mouse button or finger is down. */
 export const pressing = () => pressed;
 
-/** @returns {Promise<void>} */
-const released = () =>
+/** Waits until none is, before a redraw that you didn't ask for. @returns {Promise<void>} */
+export const released = () =>
   pressed ? new Promise((go) => onRelease.push(go)) : Promise.resolve();

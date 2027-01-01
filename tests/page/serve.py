@@ -75,6 +75,11 @@ def add_to_github(fake: FakeGitHub, thread: Thread) -> None:
         fake.add(thread["id"], thread["repo"], number, thread["title"], kind=kind)
 
 
+def set_reactions(fake: FakeGitHub, line: Line) -> None:
+    fake.reactions = line.get("reactions", fake.reactions)
+    fake.locked = set(line.get("locked", fake.locked))
+
+
 def arrive(engine: Engine, fake: FakeGitHub, news: Line) -> None:
     inbox = engine.inbox
     fake.refuse = set(news.get("refuse", []))
@@ -102,6 +107,7 @@ def main() -> None:
         # the engine is never started, so it does nothing by itself
         engine = Engine(GitHub("no token"), store)
         fill(engine, start)
+        set_reactions(fake, start)
         for thread in cast(list[Thread], start["threads"]):
             add_to_github(fake, thread)
         access = Access()
@@ -114,6 +120,7 @@ def main() -> None:
         answer({"address": link()})
         for line in sys.stdin:
             news: Line = json.loads(line)
+            set_reactions(fake, news)
             fake.people = news.get("people", fake.people)
             fake.teams = news.get("teams", fake.teams)
             if "build" in news:  # as after a git pull
@@ -130,6 +137,7 @@ def main() -> None:
                     **engine.view(),
                     "sync_asked": engine._sync_asked,
                     "sent": sent,
+                    "asked_for_reactions": fake.asked_for_reactions,
                     "asked_for_people": fake.asked_for_people,
                     "address": link(),
                 }

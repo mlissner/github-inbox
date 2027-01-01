@@ -13,6 +13,8 @@ import { markdown } from './markdown.js';
 import { openRuleMenu } from './menus.js';
 import { face } from './people.js';
 import { startDrawing } from './pictures.js';
+import { reactionRow } from './reaction-row.js';
+import { followReactions, reactionsFailed, retryReactions } from './reactions.js';
 import { botsReach, DIRECT, hasRule, kindOf, kindsOf, levelFor } from './rules.js';
 import { state, threadOf } from './state.js';
 import { timeAgo } from './status.js';
@@ -51,7 +53,12 @@ export function drawDetails() {
     fold.open = unfolded.get(fold.dataset.fold) ?? fold.open;
   }
   pane.scrollTop = scroll;
+  followReactions(item.id, reactable(pane), !same);
 }
+
+/** The texts on the screen that can have reactions. @param {HTMLElement} pane */
+const reactable = (pane) =>
+  [...pane.querySelectorAll('div')].flatMap(({ dataset }) => dataset.text ?? []);
 
 /** Which parts are folded open, to keep them so when the thread is drawn again. @param {HTMLElement} pane */
 const foldState = (pane) =>
@@ -292,6 +299,21 @@ function activity({ item, box, shown, lead }) {
         { class: 'note' },
         `${count(item.omitted_events, 'earlier event')} on GitHub`,
       ),
+    reactionsFailed(item.id) &&
+      h(
+        'p',
+        { class: 'note' },
+        'The reactions could not be loaded. ',
+        h(
+          'button',
+          {
+            class: 'x',
+            data: { focus: 'details:reactions-retry' },
+            onclick: retryReactions,
+          },
+          'Try again',
+        ),
+      ),
   ];
 }
 
@@ -355,6 +377,7 @@ function description(item, isMessage) {
       long && h('span', { class: 'preview' }, plain(text).slice(0, LONG.characters)),
     ),
     comment(item, { ...item, text }),
+    reactionRow(item.id, item.node_id, 'the description'),
   );
 }
 
@@ -399,6 +422,12 @@ function eventBlock(item, event, isNew = false) {
       ),
       event.kind === 'commits' && event.text && commitList(event.text),
       speech && comment(item, event),
+      speech &&
+        reactionRow(
+          item.id,
+          event.node_id,
+          `${own ? 'your comment' : `the comment by ${event.actor}`}, ${when(event.at)}`,
+        ),
       notes.map((note) => codeNote(item, note)),
       missing > 0 &&
         h('p', { class: 'note' }, `${count(missing, 'more code comment')} on GitHub`),
@@ -462,5 +491,6 @@ function codeNote(item, note) {
           .map((line) => h('span', { class: change(line) }, `${line}\n`)),
       ),
     comment(item, note),
+    reactionRow(item.id, note.node_id, `the comment on ${note.path}`),
   );
 }

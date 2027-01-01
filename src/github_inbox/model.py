@@ -51,11 +51,41 @@ class Image(TypedDict):
     address: str  # for an uploaded one, it works for a few minutes only
 
 
+# What GitHub allows as a reaction, in its own order and by its own names.
+ReactionContent = Literal[
+    "THUMBS_UP",
+    "THUMBS_DOWN",
+    "LAUGH",
+    "HOORAY",
+    "CONFUSED",
+    "HEART",
+    "ROCKET",
+    "EYES",
+]
+
+
+class ReactionGroup(TypedDict):
+    """Everyone who reacted with one emoji."""
+
+    content: ReactionContent
+    count: int
+    mine: bool  # whether you are one of them
+    people: list[str]  # the first of the others
+
+
+class Reactions(TypedDict):
+    """The reactions to one text."""
+
+    allowed: bool  # whether you may react, which a locked conversation can prevent
+    groups: list[ReactionGroup]  # only emoji that someone used
+
+
 class CodeComment(TypedDict):
     path: str
     line: int | None
     text: str
     # Not in what was saved before the app had these, here and below.
+    node_id: NotRequired[str]  # GitHub's name for it, to ask for its reactions
     references: NotRequired[list[Reference]]
     images: NotRequired[list[Image]]
     url: str
@@ -69,6 +99,7 @@ class Event(TypedDict):
     actor: str
     at: str
     text: str
+    node_id: NotRequired[str]  # empty if there is no text that can have reactions
     references: NotRequired[list[Reference]]
     images: NotRequired[list[Image]]
     url: str
@@ -128,6 +159,7 @@ class Thread(TypedDict):
     state: str
     author: str
     description: str
+    node_id: NotRequired[str]  # of the issue or pull request, for its reactions
     references: NotRequired[list[Reference]]  # in the description
     images: NotRequired[list[Image]]  # in the description
     created_at: str
@@ -185,6 +217,7 @@ def make_event(kind: str, actor: str, at: str, text: str = "", url: str = "") ->
         "actor": actor,
         "at": at,
         "text": text,
+        "node_id": "",
         "references": [],
         "images": [],
         "url": url,
