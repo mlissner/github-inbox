@@ -24,12 +24,21 @@ const isTab = (app, name) =>
 /** @param {App} app */
 const steps = (app) => app.page.evaluate(() => history.length);
 
-/** Where a row is on the screen, once the browser has settled. @param {App} app @param {string} title */
+/**
+ * Where a row is on the screen, once the browser has settled. Looks the row up only then,
+ * because a redraw in the meantime replaces it.
+ *
+ * @param {App} app
+ * @param {string} title
+ */
 const heightOf = (app, title) =>
-  app.row(title).evaluate(async (row) => {
+  app.list.evaluate(async (main, title) => {
     for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+    const rows = [...main.querySelectorAll('.row')];
+    const row = rows.find((one) => one.textContent?.includes(title));
+    if (!row) throw new Error(`There is no row for ${title}`);
     return row.getBoundingClientRect().top;
-  });
+  }, title);
 
 /** Enough threads to scroll. */
 const many = () =>
