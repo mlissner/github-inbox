@@ -15,7 +15,7 @@ import {
   isSent,
   progressOf,
   replyTo,
-  saveDraftsNow,
+  saveNow,
   sendReply,
   takeBack,
   write,
@@ -206,5 +206,5 @@ export function setUpReply() {
     event.preventDefault();
     if (!event.repeat) send('');
   });
-  addEventListener('pagehide', saveDraftsNow);
+  addEventListener('pagehide', saveNow);
 }
