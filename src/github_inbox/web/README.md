@@ -34,7 +34,7 @@ Plain JavaScript modules that the browser loads as they are. There is no build s
 | `references.js`                                                                          | Which words in a text are an issue, pull request or commit. No page in here                      |
 | `images.js`                                                                              | Which image of a text is which of those that GitHub serves. No page in here                      |
 | `pictures.js`                                                                            | Loads those images, gets new addresses when they expire, and shows one larger                    |
-| `tab-icon.js`                                                                            | Puts the number of unread threads that need you on the tab's icon, which `badge.py` draws        |
+| `tab-icon.js`                                                                            | Puts the number of unread threads that need you on the tab's icon, from `icons/`                 |
 | `dom.js`                                                                                 | Makes elements, and keeps the keyboard focus through a redraw                                    |
 | `types.js`                                                                               | The shapes of the data, for the type checker                                                     |
 

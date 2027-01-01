@@ -2,15 +2,16 @@
 import { $as } from './dom.js';
 import { needingYou, state } from './state.js';
 
-/** badge.py draws an icon for each count up to here. This one says 99+. */
-const MOST = 100;
+/** There is an icon for each count up to here, and one that says 99+. */
+const MOST = 99;
 
 let wanted = '';
 
 export async function drawTabIcon() {
   if (!state.ready) return;
-  const count = Math.min(needingYou(), MOST);
-  const address = count ? `icon-${count}.svg` : 'icon.svg';
+  const count = needingYou();
+  const name = count > MOST ? 'more' : count;
+  const address = count ? `icons/needs-${name}.svg` : 'icon.svg';
   if (wanted === address) return;
   wanted = address;
   // A browser may drop the icon if it can't load the next one, as when the app has

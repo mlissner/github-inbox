@@ -24,7 +24,6 @@ GitHub's API
      │
  server.py   serves the page and its small API, to this computer only
      │       access.py decides who may use it
-     │       badge.py draws the tab's icon with a count on it
      │
  web/        the page: decides which items to show, where, and why
 ```
@@ -196,9 +195,9 @@ The page asks the server for everything that changed since the version it has. T
 
 ### The count on the tab's icon
 
-The icon shows how many unread threads need you. `badge.py` draws one for each count when the app starts, and the page points its `<link rel="icon">` at the right one. The page could draw them itself, but the security policy would then have to allow `data:` or `blob:` images, and that would hold for images in comments too.
+The icon shows how many unread threads need you. There is a file for each count in `web/icons`, and the page points its `<link rel="icon">` at the right one. Drawing them in the page instead would need `data:` or `blob:` images in the security policy, which would then allow them in comments too.
 
-Browsers show the icon 16 pixels wide, so the digits are lines placed on whole pixels at that size. Text would depend on the fonts of each computer, and blur.
+Browsers show the icon 16 pixels wide, which has room for the number or the tray but not both, so the number takes the tray's place. To change the look, edit `scripts/icons.mjs`, run `npm run icons`, and look at the result at that size.
 
 ### Back and forward
 

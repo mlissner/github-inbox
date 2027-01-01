@@ -23,11 +23,11 @@ test('the icon counts the unread threads that need you', async ({ app }) => {
   await app.open({
     states: { [REVIEW]: { read_at: before({}, new Date().toISOString()) } },
   });
-  await expectIcon(app, 'icon-1.svg');
+  await expectIcon(app, 'icons/needs-1.svg');
   await app.arrive({ threads: more(3) });
-  await expectIcon(app, 'icon-4.svg');
+  await expectIcon(app, 'icons/needs-4.svg');
   await app.arrive({ threads: more(120) });
-  await expectIcon(app, 'icon-100.svg'); // which says 99+
+  await expectIcon(app, 'icons/needs-more.svg'); // which says 99+
   const gone = [MENTION, ...more(120).map((thread) => thread.id)];
   await app.arrive({ removed: gone });
   await expectIcon(app, 'icon.svg');
@@ -35,39 +35,39 @@ test('the icon counts the unread threads that need you', async ({ app }) => {
 
 test('it follows what you do, and Undo', async ({ app }) => {
   await app.open();
-  await expectIcon(app, 'icon-2.svg');
+  await expectIcon(app, 'icons/needs-2.svg');
   await app.row(LABELS).hover();
   await app.row(LABELS).getByRole('button', { name: 'Done' }).click();
-  await expectIcon(app, 'icon-1.svg');
+  await expectIcon(app, 'icons/needs-1.svg');
   await app.message.getByRole('button', { name: 'Undo' }).click();
-  await expectIcon(app, 'icon-2.svg');
+  await expectIcon(app, 'icons/needs-2.svg');
   await app.opener(LABELS).click(); // which reads it
-  await expectIcon(app, 'icon-1.svg');
+  await expectIcon(app, 'icons/needs-1.svg');
 });
 
 test('it is about the whole inbox, whatever the list shows', async ({ app }) => {
   await app.open();
   await app.list.getByRole('button', { name: 'PRs' }).click();
   await expect(app.list.getByRole('listitem')).toHaveCount(1);
-  await expectIcon(app, 'icon-2.svg');
+  await expectIcon(app, 'icons/needs-2.svg');
   await app.folders.getByRole('button', { name: 'compass' }).click();
   await app.page.getByRole('searchbox').fill('nothing like this');
   await expect(app.list).toContainText('No matches');
-  await expectIcon(app, 'icon-2.svg');
+  await expectIcon(app, 'icons/needs-2.svg');
 });
 
 test('it stays when the next one cannot be loaded, and catches up later', async ({
   app,
 }) => {
   await app.open();
-  await expectIcon(app, 'icon-2.svg');
-  await app.page.route('**/icon-3.svg', (route) => route.abort());
+  await expectIcon(app, 'icons/needs-2.svg');
+  await app.page.route('**/icons/needs-3.svg', (route) => route.abort());
   const refused = app.page.waitForEvent('requestfailed');
   await app.arrive({ threads: more(1) });
   await refused;
   await expect(app.list.getByRole('listitem')).toHaveCount(3);
-  await expectIcon(app, 'icon-2.svg');
-  await app.page.unroute('**/icon-3.svg');
+  await expectIcon(app, 'icons/needs-2.svg');
+  await app.page.unroute('**/icons/needs-3.svg');
   await app.list.getByRole('button', { name: 'Issues' }).click(); // any drawing
-  await expectIcon(app, 'icon-3.svg');
+  await expectIcon(app, 'icons/needs-3.svg');
 });
