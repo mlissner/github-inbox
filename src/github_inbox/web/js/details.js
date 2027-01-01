@@ -33,7 +33,6 @@ import {
 export function drawDetails() {
   const pane = $('thread');
   const thread = threadOf(state.openId);
-  $('pane').hidden = !thread;
   if (!thread) {
     state.openId = '';
     pane.dataset.id = '';

@@ -177,7 +177,7 @@ test.describe('acting', () => {
     await app.row(LABELS).hover();
     await app.page.getByRole('button', { name: `Unsubscribe: ${LABELS}` }).click();
     await expect(app.message).toContainText('Unsubscribed');
-    await expect(app.details).toBeHidden();
+    await expect(app.thread).toBeHidden();
     await app.folders.getByRole('button', { name: 'Unsubscribed 1 thread' }).click();
     await app.opener(LABELS).click();
     await app.details.getByRole('button', { name: 'Subscribe again' }).click();
@@ -342,7 +342,7 @@ test.describe('news from GitHub', () => {
     await app.open();
     await app.opener(LABELS).click();
     await app.arrive({ removed: [ONE] });
-    await expect(app.details).toBeHidden();
+    await expect(app.thread).toBeHidden();
     await expect(app.row(LABELS)).toHaveCount(0);
   });
 
@@ -430,9 +430,46 @@ test.describe('trouble', () => {
 });
 
 test.describe('columns', () => {
+  for (const width of [1360, 1100, 830]) {
+    test(`at ${width}px, opening and closing a thread moves nothing`, async ({
+      app,
+    }) => {
+      await app.page.setViewportSize({ width, height: 820 });
+      await app.open();
+      const boxes = () =>
+        Promise.all(
+          [app.list, app.details, app.row(LABELS), app.row(TILES)].map((part) =>
+            part.boundingBox(),
+          ),
+        );
+      const before = await boxes();
+      expect(before).not.toContain(null);
+      await expect(app.details).toHaveText('', { useInnerText: true });
+      await app.opener(LABELS).click();
+      await expect(app.thread).toBeVisible();
+      expect(await boxes()).toEqual(before);
+      await app.page.keyboard.press('Escape');
+      await expect(app.details).toHaveText('', { useInnerText: true });
+      expect(await boxes()).toEqual(before);
+    });
+  }
+
+  test('the rules take the place of both the list and the details', async ({ app }) => {
+    await app.open();
+    const right = async () => {
+      const box = await app.list.boundingBox();
+      return box && box.x + box.width;
+    };
+    await app.folders.getByRole('button', { name: 'Rules', exact: true }).click();
+    await expect(app.details).toBeHidden();
+    expect(await right()).toBe(1360);
+    await app.folders.getByRole('button', { name: 'Inbox' }).click();
+    await expect(app.details).toBeVisible();
+    expect(await right()).toBeLessThan(800);
+  });
+
   test('both dividers drag, and stay where they were put', async ({ app }) => {
     await app.open();
-    await app.opener(LABELS).click();
     const sidebar = app.page.getByRole('separator', { name: 'Sidebar width' });
     const details = app.page.getByRole('separator', { name: 'Details width' });
     /** @param {typeof sidebar} divider @param {number} by */

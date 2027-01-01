@@ -54,6 +54,8 @@ export class App {
     ]();
     this.list = page.getByRole('main');
     this.details = page.getByRole('complementary', { name: 'Notification details' });
+    /** The title of the open thread; the details are there without one too. */
+    this.thread = this.details.locator('[data-focus="details:title"]');
     this.folders = page.getByRole('navigation');
     this.message = page.locator('#toast');
   }

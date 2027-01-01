@@ -202,7 +202,7 @@ test('an image opens larger, and closes again', async ({ app }) => {
   await app.page.keyboard.press('Escape');
   await expect(large).toBeHidden();
   await expect(opener).toBeFocused();
-  await expect(app.details).toBeVisible();
+  await expect(app.thread).toBeVisible();
 });
 
 test('an image in a link follows the link', async ({ app }) => {

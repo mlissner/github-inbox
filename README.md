@@ -56,6 +56,8 @@ The inbox has three sections, and **All** shows them together:
 
 When you finish the last thread in a section, the page moves on to the next one that has something in it, and after the last to **All**. If you had the finished thread open, the first one there opens. Undo brings you back. This happens only when you empty a section yourself, with Done, Snooze, Unsubscribe, a comment or by closing. A section isn't finished while the **PRs** or **Issues** filter hides threads in it, or while you search.
 
+Threads open to the right of the list. In a narrow window, they cover it instead.
+
 The icon of the browser tab shows how many unread threads are in **Needs you**, up to 99+. It covers the whole inbox, whatever you have filtered or searched for, and keeps up while you are in another tab.
 
 **PRs** and **Issues**, above the list, show only pull requests or only issues. **Other** has the rest, such as releases, discussions and workflow runs, and is there when you have any. The filter works together with the sections, repositories, folders and search. The unread counts of the sections follow it, and those in the sidebar don't. When it hides threads, a line below the list says how many. The page remembers your choice in that browser.

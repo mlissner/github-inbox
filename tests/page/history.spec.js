@@ -52,7 +52,7 @@ test('back and forward move between sections, folders and threads', async ({ app
   await app.opener(NORTH).click();
   await isOpen(app, NORTH);
   await app.folders.getByRole('button', { name: 'Snoozed' }).click();
-  await expect(app.details).toBeHidden();
+  await expect(app.thread).toBeHidden();
 
   await app.page.goBack();
   await isOpen(app, NORTH);
@@ -60,7 +60,7 @@ test('back and forward move between sections, folders and threads', async ({ app
   await app.page.goBack();
   await isOpen(app, DRIFT);
   await app.page.goBack();
-  await expect(app.details).toBeHidden();
+  await expect(app.thread).toBeHidden();
   await isTab(app, 'Your threads');
   await app.page.goBack();
   await isTab(app, 'Needs you');
@@ -96,7 +96,7 @@ test('running through the list is one step', async ({ app }) => {
   for (let i = 0; i < 4; i++) await keyboard.press('j');
   await isOpen(app, NORTH);
   await app.page.goBack();
-  await expect(app.details).toBeHidden();
+  await expect(app.thread).toBeHidden();
   await isTab(app, 'All');
   await app.page.goForward();
   await isOpen(app, NORTH);
@@ -110,7 +110,7 @@ test('finishing threads one after the other is no step', async ({ app }) => {
   await isOpen(app, TILES);
   expect(await steps(app)).toBe(length);
   await app.page.goBack();
-  await expect(app.details).toBeHidden();
+  await expect(app.thread).toBeHidden();
   await isTab(app, 'Needs you');
 });
 
@@ -122,11 +122,11 @@ test('closing a thread leads back to its list, and forward opens it', async ({
   await app.opener(DRIFT).click();
   await app.opener(NORTH).click();
   await app.page.keyboard.press('Escape');
-  await expect(app.details).toBeHidden();
+  await expect(app.thread).toBeHidden();
   await app.page.goForward();
   await isOpen(app, DRIFT);
   await app.page.keyboard.press('Escape');
-  await expect(app.details).toBeHidden();
+  await expect(app.thread).toBeHidden();
   await app.page.goBack();
   await isTab(app, 'Needs you');
 });
@@ -178,7 +178,7 @@ test('a thread that is gone gives its list, and says so', async ({ app }) => {
   await expect(app.row(DRIFT)).toHaveCount(0);
   await app.page.goBack();
   await expect(app.message).toContainText('no longer here');
-  await expect(app.details).toBeHidden();
+  await expect(app.thread).toBeHidden();
   await isTab(app, 'Your threads');
   await app.page.goBack();
   await isTab(app, 'Needs you'); // no step is wasted on it
@@ -192,7 +192,7 @@ test('undo returns to a closed thread, and back goes to the list', async ({ app 
   await app.message.getByRole('button', { name: 'Undo' }).click();
   await isOpen(app, TILES);
   await app.page.goBack();
-  await expect(app.details).toBeHidden();
+  await expect(app.thread).toBeHidden();
   await expect(app.row(TILES)).toBeVisible();
 });
 
@@ -235,10 +235,10 @@ test('the list is where you left it, and so is the focus', async ({ app }) => {
   // the list was in sight all along, so it stays where it is now
   await app.list.evaluate((main) => main.scrollTo(0, 500));
   await expect(app.row('Thread 6.')).toBeInViewport();
+  const height6 = await heightOf(app, 'Thread 6.');
   await app.page.goBack();
-  await expect(app.details).toBeHidden();
-  // closing the details makes the rows wider and so less high, but the same ones show
-  await expect(app.row('Thread 6.')).toBeInViewport();
+  await expect(app.thread).toBeHidden();
+  expect(await heightOf(app, 'Thread 6.')).toBeCloseTo(height6, -1);
   await expect(app.opener('Thread 120.')).toBeFocused();
 });
 
@@ -278,7 +278,7 @@ test('back closes an open menu', async ({ app }) => {
   await expect(menu).toBeVisible();
   await app.page.goBack();
   await expect(menu).toBeHidden();
-  await expect(app.details).toBeHidden();
+  await expect(app.thread).toBeHidden();
 });
 
 test('loading the page again keeps the place and the history', async ({ app }) => {
@@ -290,7 +290,7 @@ test('loading the page again keeps the place and the history', async ({ app }) =
   await isOpen(app, DRIFT);
   await isTab(app, 'Your threads');
   await app.page.goBack();
-  await expect(app.details).toBeHidden();
+  await expect(app.thread).toBeHidden();
   await isTab(app, 'Your threads');
   await app.page.goBack();
   await isTab(app, 'Needs you');
@@ -304,7 +304,7 @@ test('coming back from another site keeps the place', async ({ app }) => {
   await app.page.goBack();
   await isOpen(app, TILES);
   await app.page.keyboard.press('Escape');
-  await expect(app.details).toBeHidden();
+  await expect(app.thread).toBeHidden();
   await app.page.goForward();
   await isOpen(app, TILES);
 });
@@ -336,12 +336,12 @@ test('a new link in the same tab signs in, and back still works', async ({ app }
   }, new URL(link).hash);
   await app.page.waitForFunction(() => !('old' in window));
   await isTab(app, 'Needs you');
-  await expect(app.details).toBeHidden();
+  await expect(app.thread).toBeHidden();
   expect(new URL(app.page.url()).hash).toBe('');
   await app.page.goBack();
   await isOpen(app, LABELS);
   await app.page.goBack();
-  await expect(app.details).toBeHidden();
+  await expect(app.thread).toBeHidden();
   await isTab(app, 'Needs you');
 });
 
