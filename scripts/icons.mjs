@@ -43,43 +43,41 @@ function draw(digit, left, width, top, bottom) {
   return `<path transform="matrix(${move.join(' ')})" d="${path}"/>`;
 }
 
-/** How wide a digit is when it isn't squeezed. @param {string} digit @param {number} height */
-function natural(digit, height) {
-  const { box } = SHAPES[digit];
-  return ((box[2] - box[0]) / 700) * height;
-}
+/** The tray of icon.svg at its usual size, moved up and left to make room. */
+const TRAY =
+  '<path transform="translate(-1.5 -2.5) scale(.6667)" d="M5.5 12.5l2-6.5h9l2 6.5V18h-13zM5.5 12.5h4l.8 2h3.4l.8-2h4" fill="none" stroke="#2a0e07" stroke-width="1.7" stroke-linejoin="round"/>';
 
 /**
- * The widths that look right 16 pixels wide, which is how browsers show an icon. Tops and
- * bottoms are on whole pixels there, so that they are sharp.
+ * The tray with a badge in the corner. Browsers show it 16 pixels wide, so the badge and
+ * its digits start and end on whole pixels from top to bottom, which keeps them sharp.
  *
  * @param {string} text
  */
-function layout(text) {
-  if (text.length === 1)
-    return { widths: [natural(text, 10)], gap: 0, top: 3, bottom: 13 };
-  if (text.length === 2)
-    return {
-      widths: [...text].map((digit) => (digit === '1' ? 3.5 : 5.5)),
-      gap: 1,
-      top: 3,
-      bottom: 13,
-    };
-  return { widths: [4.7, 4.7, 3.4], gap: 0.5, top: 4, bottom: 12 };
-}
-
-/** @param {string} text */
 function icon(text) {
-  const { widths, gap, top, bottom } = layout(text);
+  const long = text.length > 2;
+  const gap = long ? 0.4 : 0.8;
+  /** @type {Record<string, number>} */
+  const narrow = { 1: 2.6, '+': 3 };
+  const widths = [...text].map((digit) => narrow[digit] ?? 4);
   const all = widths.reduce((sum, width) => sum + width + gap, -gap);
-  let left = (16 - all) / 2;
+  const width = Math.max(8, all + (long ? 2.4 : 3));
+  const x = 16 - width;
+  let left = x + (width - all) / 2;
   const digits = [...text].map((digit, i) => {
-    const middle = digit === '+' ? [6.3, 9.7] : [top, bottom];
-    const drawn = draw(digit, left, widths[i], middle[0], middle[1]);
+    const [top, bottom] = digit === '+' ? [10.5, 13.5] : [9, 15];
+    const shape = draw(digit, left, widths[i], top, bottom);
     left += widths[i] + gap;
-    return drawn;
+    return shape;
   });
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><title>GitHub inbox, ${text} unread</title><rect width="16" height="16" rx="4" fill="#ff8166"/><g fill="#2a0e07">${digits.join('')}</g></svg>\n`;
+  return [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">',
+    `<title>GitHub inbox, ${text} unread</title>`,
+    `<rect width="16" height="16" rx="4" fill="#ff8166"/>${TRAY}`,
+    // keeps the tray clear of the badge
+    `<rect x="${short(x - 1)}" y="7" width="${short(width + 1)}" height="9" rx="4" fill="#ff8166"/>`,
+    `<rect x="${short(x)}" y="8" width="${short(width)}" height="8" rx="4" fill="#b3140f"/>`,
+    `<g fill="#fff">${digits.join('')}</g></svg>\n`,
+  ].join('');
 }
 
 /** @type {Record<string, string>} */
