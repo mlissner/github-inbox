@@ -32,6 +32,7 @@ Plain JavaScript modules that the browser loads as they are. There is no build s
 | `places.js`                                                                              | What counts as a place, and which steps Back takes back. No page in here                         |
 | `history.js`                                                                             | Keeps the browser's history in step with the state, and brings back a place as you left it       |
 | `renew.js`                                                                               | Loads the page again when the app has a newer one                                                |
+| `tooltips.js`                                                                            | What a control does and its key, when the mouse rests on it                                      |
 | `keyboard.js`, `columns.js`                                                              | Shortcuts, and the dividers between the columns                                                  |
 | `markdown.js`                                                                            | Turns comments into HTML that is safe to show                                                    |
 | `references.js`                                                                          | Which words in a text are an issue, pull request or commit. No page in here                      |
@@ -51,7 +52,8 @@ Plain JavaScript modules that the browser loads as they are. There is no build s
 - **A redraw replaces elements**, so give anything that can have the focus a `data-focus` name. That is how the focus finds its way back.
 - **The history follows the state.** To go somewhere, change the state and call `redraw()`; never call `history` yourself. A new filter or view belongs in `PLACE` in `places.js`, and is then saved, compared and restored with the rest.
 - **A count says what it counts**, a picture of a person has their name beside it, and every row says why it is there.
-- **Icons are decoration.** A button with only an icon needs an `aria-label`.
+- **Icons are decoration.** A button with only an icon needs an `aria-label`, and `data-tip` to show its name.
+- **A control with a shortcut shows it.** Give it `data-tip`, with what it does, and `data-key`. Don't add a `title`, or there are two tooltips.
 
 ## Tests
 

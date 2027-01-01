@@ -83,7 +83,7 @@ A mention, an assignment or a review request brings back a snoozed or unsubscrib
 
 Your browser's Back and Forward buttons move between the sections, folders, searches and threads you visited, and return to the same spot in the list. Reloading the page keeps your place.
 
-Press <kbd>?</kbd> in the page for the keyboard shortcuts.
+Rest the mouse on a button to see its keyboard shortcut, or press <kbd>?</kbd> for all of them. A shortcut acts on the selected threads, or else on the open one. So the buttons in a row of the list show their keys only when the keys would act on that row.
 
 ### Rules
 

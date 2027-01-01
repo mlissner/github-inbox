@@ -81,7 +81,10 @@ function toolbar(item) {
     url &&
       link(
         url,
-        { class: 'btn', data: { focus: 'details:github' } },
+        {
+          class: 'btn',
+          data: { focus: 'details:github', tip: 'Open on GitHub', key: 'o' },
+        },
         icon('external'),
         'Open on GitHub',
       ),
@@ -90,8 +93,7 @@ function toolbar(item) {
       {
         class: 'icon',
         'aria-label': 'Close details',
-        title: 'Close',
-        data: { focus: 'details:close' },
+        data: { focus: 'details:close', tip: 'Close', key: 'Esc' },
         onclick: closeThread,
       },
       icon('close'),

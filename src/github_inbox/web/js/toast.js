@@ -14,7 +14,9 @@ export function say(text, undo) {
   // role=status is on the box, which is always there, so that screen readers notice
   $('toast').replaceChildren(text);
   if (undo)
-    $('toast').append(h('button', { title: 'Undo (z)', onclick: undoIt }, 'Undo'));
+    $('toast').append(
+      h('button', { data: { tip: 'Undo', key: 'z' }, onclick: undoIt }, 'Undo'),
+    );
   startTimer();
 }
 

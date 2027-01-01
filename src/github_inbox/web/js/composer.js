@@ -32,7 +32,7 @@ const box = h('textarea', {
   maxlength: MAX_LENGTH,
   'aria-label': 'Your comment',
   placeholder: 'Write a comment. Markdown works.',
-  data: { focus: 'reply:text' },
+  data: { focus: 'reply:text', tip: 'Write a comment', key: 'r' },
 });
 const progress = h('span', { class: 'progress' });
 const undo = h(
@@ -46,7 +46,11 @@ const moveButton = h('button', {
   data: { focus: 'reply:move' },
   onclick: move,
 });
-const sendButton = h('button', { type: 'submit', class: 'btn main' }, 'Comment');
+const sendButton = h(
+  'button',
+  { type: 'submit', class: 'btn main', data: { tip: 'Comment', key: 'Ctrl+Enter' } },
+  'Comment',
+);
 
 /** The way back to a section that a reply finished, by thread. @type {Map<string, () => void>} */
 const waysBack = new Map();

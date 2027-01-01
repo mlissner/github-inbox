@@ -12,6 +12,9 @@ import { threadOf } from './state.js';
 
 /** @typedef {[icon: IconName, label: string, action: Action | 'pick a time']} Button */
 
+/** The shortcuts in keyboard.js that do the same. @type {{[action in Button[2]]?: string}} */
+const KEYS = { done: 'e', 'pick a time': 's', unsubscribe: 'm', unread: 'u' };
+
 /** @type {Button} */
 const DONE = ['check', 'Done', 'done'];
 /** @type {Button} */
@@ -58,10 +61,9 @@ export function actionButtons(ids, place) {
     };
     const props = {
       class: inRow ? 'icon' : main ? 'btn main' : 'btn',
-      title: inRow && label,
       'aria-label': inRow && `${label}: ${item.title}`,
       'aria-haspopup': pickTime && 'dialog',
-      data: { focus: name },
+      data: { focus: name, tip: label, key: KEYS[action] ?? '' },
       onclick,
     };
     return h('button', props, icon(picture), !inRow && label);
