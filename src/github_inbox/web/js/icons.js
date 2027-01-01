@@ -17,6 +17,8 @@ const PATHS = {
   filter: 'M4 6h16M7 12h10M10 18h4',
   sliders: 'M4 8h9M17 8h3M4 16h3M11 16h9M15 5.500v5M9 13.500v5',
   external: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+  smile:
+    'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8.500 14a4.200 4.200 0 0 0 7 0M9 9.500v.1M15 9.500v.1',
   undo: 'M4 9h10a5 5 0 0 1 0 10H9M8 5L4 9l4 4',
 };
 /** @typedef {keyof typeof PATHS} IconName */

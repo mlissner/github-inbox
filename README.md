@@ -1,6 +1,6 @@
 # GitHub inbox
 
-A local inbox for your GitHub notifications. Each row says who did what and why it reached you, and quotes the comment that caused it. You can read the thread, comment on it, close it, mark it done, snooze it or unsubscribe without leaving the page, and choose which kinds of activity each repository may show you.
+A local inbox for your GitHub notifications. Each row says who did what and why it reached you, and quotes the comment that caused it. You can read the thread, comment on it, react to it, close it, mark it done, snooze it or unsubscribe without leaving the page, and choose which kinds of activity each repository may show you.
 
 It runs on your own computer (macOS, Windows or Linux) and opens in your browser. It talks straight to GitHub: there is no other server.
 
@@ -75,6 +75,8 @@ In an issue or pull request, the box below the thread lets you:
 
 These are posted on GitHub under your name. The page shows them as done after a second, and a thread that you close leaves the list at once. You can press Undo for five seconds, because GitHub hears about it only after that. Undo brings a closed thread back to its place, and so does a failure, with the reason. What you type is saved as a draft until you send it.
 
+Below the description and each comment are its emoji **reactions**, with the names of the people who reacted. Click one to add yours to it, or to take yours back. The smiley beside them has all eight that GitHub allows, and when there isn't room for every name on the line, it lists the names too. Reactions go to GitHub at once, without Undo: click again to take one back.
+
 A mention, an assignment or a review request brings back a snoozed or unsubscribed thread early.
 
 Your browser's Back and Forward buttons move between the sections, folders, searches and threads you visited, and return to the same spot in the list. Reloading the page keeps your place.
@@ -101,6 +103,7 @@ The app checks GitHub about once a minute while it runs, and at once when you pr
 | Done, read                                  | The same, both ways                                                               |
 | Unsubscribe, subscribe again                | The same, both ways. Unsubscribing on GitHub can take up to 12 hours to show here |
 | Comment, close, reopen                      | The same, both ways                                                               |
+| React, take a reaction back                 | The same, both ways. Those made on GitHub show when you open the thread           |
 | Snooze, mark unread, move back to the inbox | Stays here, because GitHub's API has no way to do these                           |
 | Rules                                       | Stay here. A thread that a rule hides is still in GitHub's own inbox              |
 

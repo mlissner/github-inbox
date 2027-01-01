@@ -1,5 +1,6 @@
 """A stand-in for GitHub's API with made-up people and repositories."""
 
+import itertools
 import json
 import re
 import threading
@@ -7,12 +8,15 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, override
+from typing import Any, get_args, override
 from urllib.parse import parse_qs, urlsplit
+
+from github_inbox.model import ReactionContent
 
 Raw = dict[str, Any]
 
 ME = "sam-reader"
+NODE_IDS = itertools.count(1)
 
 
 def at(**ago: float) -> str:
@@ -45,6 +49,11 @@ class FakeGitHub:
         self.people: dict[str, str] = {}  # names by login, for every repository
         self.teams: dict[str, dict[str, str]] = {}  # names by slug, by path
         self.asked_for_people = 0
+        # Who reacted, by the node_id of a text and then by emoji, oldest first.
+        self.reactions: dict[str, dict[str, list[str]]] = {}
+        self.asked_for_reactions: list[list[str]] = []  # the node_ids of each request
+        self.locked: set[str] = set()  # node_ids where you may not react
+        self.gone: set[str] = set()  # node_ids of what was deleted
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -120,6 +129,7 @@ class FakeGitHub:
         }
         self.issues[f"{repo}/{number}"] = {
             "number": number,
+            "node_id": f"I_{number}",
             "title": title,
             "state": "open",
             "user": user(author),
@@ -160,7 +170,7 @@ class FakeGitHub:
         if method in self.lost:
             return 502, {"message": "Bad Gateway"}
         if path == "/graphql":
-            return 200, self.mentionable(body["variables"])
+            return 200, self.graphql(body["query"], body["variables"])
         if method != "GET":
             self.writes.append((method, path, body))
         else:
@@ -282,6 +292,44 @@ class FakeGitHub:
             return 200, issue
         return 404, {"message": "Not Found"}
 
+    def graphql(self, query: str, variables: Raw) -> Raw:
+        if "mentionableUsers" in query:
+            return self.mentionable(variables)
+        if "ids" in variables:
+            ids = variables["ids"]
+            self.asked_for_reactions.append(ids)
+            return {"data": {"nodes": [self.reactable(i) for i in ids]}}
+        change = "addReaction" if "addReaction(" in query else "removeReaction"
+        node_id, content = variables["id"], variables["content"]
+        self.writes.append((change, node_id, content))
+        if node_id in self.gone | self.locked:
+            problem = {"type": "FORBIDDEN", "message": "It is locked or gone."}
+            return {"data": {change: None}, "errors": [problem]}
+        who = self.reactions.setdefault(node_id, {}).setdefault(content, [])
+        if change == "addReaction" and ME not in who:
+            who.append(ME)
+        if change == "removeReaction" and ME in who:
+            who.remove(ME)
+        return {"data": {change: {"subject": self.reactable(node_id)}}}
+
+    def reactable(self, node_id: str) -> Raw | None:
+        """Every emoji is there, also those that nobody used, as on GitHub."""
+        if node_id in self.gone:
+            return None
+        found = self.reactions.get(node_id, {})
+        groups = [
+            {
+                "content": content,
+                "viewerHasReacted": ME in found.get(content, []),
+                "reactors": {
+                    "totalCount": len(found.get(content, [])),
+                    "nodes": [{"login": w} for w in found.get(content, [])[:20]],
+                },
+            }
+            for content in get_args(ReactionContent)
+        ]
+        return {"viewerCanReact": node_id not in self.locked, "reactionGroups": groups}
+
     def mentionable(self, variables: Raw) -> Raw:
         """GraphQL's answer to who can be mentioned in a repository."""
         self.asked_for_people += 1
@@ -370,6 +418,7 @@ def api_comment(raw: Raw) -> Raw:
 def said(who: str, text: str, when: str) -> Raw:
     return {
         "event": "commented",
+        "node_id": f"IC_{next(NODE_IDS)}",
         "actor": user(who),
         "created_at": when,
         "body": text,

@@ -41,7 +41,7 @@ const buttons = () => [...$('pop').querySelectorAll('button')];
 
 export function setUpPopover() {
   $('pop').addEventListener('keydown', (event) => {
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
     const all = buttons();
     const at = all.findIndex((button) => button.matches(':focus'));
     if (!step || at < 0) return;

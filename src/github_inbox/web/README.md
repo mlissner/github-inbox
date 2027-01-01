@@ -23,6 +23,8 @@ Plain JavaScript modules that the browser loads as they are. There is no build s
 | `mentions.js`, `suggestions.js`                                                          | Whom to suggest after an @, with no page in it; and the list of them above the reply box         |
 | `outcome.js`                                                                             | What a thread looks like once your reply has arrived, before it has. No page in here             |
 | `replies.js`, `composer.js`                                                              | Drafts, comments, closing and reopening; and the box for them below the thread                   |
+| `emoji.js`                                                                               | Reactions in words, and what a click makes of them. No page in here                              |
+| `reactions.js`, `reaction-row.js`                                                        | Gets the reactions to the open thread and sends yours; and the line below a text that shows them |
 | `earlier.js`                                                                             | Gets the comments that a thread leaves out, when you open them                                   |
 | `nav.js`, `list.js`, `details.js`, `rules-page.js`                                       | One part of the page each                                                                        |
 | `buttons.js`, `menus.js`, `popover.js`, `toast.js`, `status.js`, `people.js`, `icons.js` | Pieces those parts share                                                                         |

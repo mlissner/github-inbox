@@ -18,6 +18,7 @@ from .feed import ACTIVITY_DAYS, ThreadBuilder, outline
 from .github import GitHub, GitHubError, find_token
 from .inbox import Entry, Inbox
 from .model import Event, Move, Notification, SavedState, shift, utc_now
+from .reactions import Found, Reacting
 from .replies import Replies
 from .store import Store
 from .sync import Change
@@ -55,6 +56,7 @@ class Engine:
         self.inbox = Inbox(store)
         self.replies = Replies(github, self.inbox, self._changed_there)
         self._people = people.People(github)
+        self._reacting = Reacting(github, self.inbox)
         self._send_at: dict[str, float] = {}  # thread id: when to send its changes
         self._sync_asked = False
         self._stopping = False
@@ -105,6 +107,14 @@ class Engine:
         if all(entry.thread["repo"] != repo for entry in self.inbox.entries()):
             raise UnknownRepository(repo)
         return {"people": self._people.of(repo)}
+
+    def reactions(self, thread_id: str, node_ids: list[str]) -> Found:
+        """Who reacted to some of a thread's texts. This asks GitHub."""
+        return self._reacting.to(thread_id, node_ids)
+
+    def react(self, thread_id: str, node_id: str, content: str, on: bool) -> Found:
+        """Add or take back a reaction on GitHub, and get what is there now."""
+        return self._reacting.react(thread_id, node_id, content, on)
 
     def set_rules(self, patch: dict[str, Any]) -> None:
         self.inbox.set_rules(patch)

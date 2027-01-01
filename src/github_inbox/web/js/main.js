@@ -14,6 +14,7 @@ import { drawList } from './list.js';
 import { drawNav } from './nav.js';
 import { setUpPictures } from './pictures.js';
 import { setUpPopover } from './popover.js';
+import { setUpReactions } from './reactions.js';
 import { followBuild } from './renew.js';
 import { offerUndo } from './replies.js';
 import { drawRules } from './rules-page.js';
@@ -98,6 +99,7 @@ setUpColumns();
 setUpKeyboard();
 setUpPictures();
 setUpPopover();
+setUpReactions(() => state.openId);
 setUpReply();
 setUpToast();
 

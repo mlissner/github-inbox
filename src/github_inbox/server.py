@@ -254,6 +254,10 @@ class Handler(BaseHTTPRequestHandler):
             "/api/reply": lambda body: engine.send_reply(
                 body["id"], body["text"], body["move"]
             ),
+            "/api/reactions": lambda body: engine.reactions(body["id"], body["texts"]),
+            "/api/react": lambda body: engine.react(
+                body["id"], body["text"], body["content"], body["on"] is True
+            ),
             "/api/unsend": lambda body: engine.take_back_reply(body["id"]),
             "/api/rules": engine.set_rules,
             "/api/layout": engine.set_layout,
@@ -269,6 +273,8 @@ class Handler(BaseHTTPRequestHandler):
             answer = routes[url.path](body)
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             raise Refused(400, f"That change was not understood ({e}).") from None
+        except GitHubError as e:
+            raise Refused(502, str(e)) from None
         return _json(answer or {}), JSON
 
     def sign_in(self, body: dict[str, Any]) -> Page:

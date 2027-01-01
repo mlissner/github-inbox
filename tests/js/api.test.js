@@ -88,6 +88,15 @@ test('errors say whether the page is signed out', async () => {
   await assert.rejects(page.post('refresh'), { signedOut: false });
 });
 
+test('errors say what the app said', async () => {
+  const error = 'GitHub refused: it is locked';
+  const page = await open('', {
+    answers: { '/api/react': [502, { error }], '/api/sync': [500, {}] },
+  });
+  await assert.rejects(page.react('a', 'b', 'HEART', true), { message: error });
+  await assert.rejects(page.post('sync'), { message: 'The app answered 500' });
+});
+
 test('a request waits for an app that is restarting', async () => {
   mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   /** @type {Record<string, [number, object]>} */

@@ -184,6 +184,7 @@ class Replies:
         text = tidy(comment.get("body"), MAX_TEXT)
         at, url = comment["created_at"], comment["html_url"]
         event = make_event("comment", self.inbox.login, at, text, url)
+        event["node_id"] = comment.get("node_id") or ""
         event["references"] = find_references(comment.get("body_html"))
         event["images"] = find_images(comment.get("body_html"))
         with self.inbox.changed:
