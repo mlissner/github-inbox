@@ -1,7 +1,7 @@
 // The main things a person does on the page.
 import { markAfter } from '../../src/github_inbox/web/js/marks.js';
 import { before, event, inbox, item, ME } from '../js/sample.js';
-import { expect, test } from './app.js';
+import { boxOf, expect, test } from './app.js';
 
 /** @import {Action} from '../../src/github_inbox/web/js/marks.js' */
 
@@ -438,12 +438,9 @@ test.describe('columns', () => {
       await app.open();
       const boxes = () =>
         Promise.all(
-          [app.list, app.details, app.row(LABELS), app.row(TILES)].map((part) =>
-            part.boundingBox(),
-          ),
+          [app.list, app.details, app.row(LABELS), app.row(TILES)].map(boxOf),
         );
       const before = await boxes();
-      expect(before).not.toContain(null);
       await expect(app.details).toHaveText('', { useInnerText: true });
       await app.opener(LABELS).click();
       await expect(app.thread).toBeVisible();
@@ -530,9 +527,9 @@ test.describe('columns', () => {
     await app.opener(LABELS).click();
     for (let i = 0; i < 6; i++) await app.page.keyboard.press('j');
     for (let i = 0; i < 6; i++) await app.page.keyboard.press('k');
-    const top = await app.page.locator('#top').boundingBox();
-    const row = await app.page.locator('.row.sel').boundingBox();
-    expect(row?.y).toBeGreaterThanOrEqual((top?.y ?? 0) + (top?.height ?? Infinity));
+    const top = await boxOf(app.page.locator('#top'));
+    const row = await boxOf(app.page.locator('.row.sel'));
+    expect(row.y).toBeGreaterThanOrEqual(top.y + top.height);
   });
 
   test('dividers move with the arrow keys', async ({ app }) => {

@@ -126,6 +126,24 @@ export class App {
   }
 }
 
+/**
+ * Where an element is. A redraw can replace it while the browser is being asked, and
+ * there is no answer then, so this asks again.
+ *
+ * @param {Locator} element
+ */
+export async function boxOf(element) {
+  let box = await element.boundingBox();
+  await expect
+    .poll(async () => {
+      box ??= await element.boundingBox();
+      return box;
+    })
+    .not.toBeNull();
+  if (!box) throw new Error('it is not on the page');
+  return box;
+}
+
 /** @typedef {{app: App}} Fixtures */
 
 /** Every test also fails on an error in the page or a break of its security policy. */
