@@ -213,6 +213,16 @@ The icon shows how many unread threads need you. There is a file for each count 
 
 The count is a badge in the corner, in front of the tray. Browsers show the icon 16 pixels wide, so the digits are fitted to whole pixels at that size. They are 9 pixels high, because 6 were too small to read. To change the look, edit `scripts/icons.mjs`, run `npm run icons`, and look at the result at that size.
 
+### Going on to the next section
+
+When you empty a section, the page goes on to the next. `sections.js` has their order, and `watchSection()` in `actions.js` decides whether you finished one. It compares the list before and after something that you do, and nothing else, so news from GitHub, a change to a rule or opening an empty section never moves you. Some choices here aren't obvious:
+
+- **The first thread of the next section opens**, if you finished this one from an open thread. That is how it goes within a section too. If you finished it from the list, or a thread would cover the list, you get the list. The focus is then on the list and not on a row, so that pressing <kbd>e</kbd> once too often does nothing.
+- **A comment keeps its thread open**, since you may want to go on reading. Only the list beside it moves on.
+- **What the filter hides counts as left.** The list then says how many threads that is. The section that comes next, however, is one where the filter shows something.
+- **Undo goes back** to the section, and to the thread if you had it open. If you went elsewhere in the meantime, it leaves you there.
+- **It is a step in the history**, so Back leads to the section that you finished. It is empty, and you stay there.
+
 ### Back and forward
 
 Sections, folders, repositories, searches, rules and open threads are steps in the browser's history. After each drawing, `history.js` compares what is on the screen with the entry the browser is at, and `places.js` decides what the difference means:

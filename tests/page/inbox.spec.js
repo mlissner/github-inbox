@@ -255,7 +255,8 @@ test.describe('acting', () => {
     await expect(app.list).toContainText('2 selected');
     await app.page.locator('.bar').getByRole('button', { name: 'Done' }).click();
     await expect(app.message).toContainText('Marked done, 2 threads');
-    await expect(app.list).toContainText('Nothing is waiting on you');
+    await expect(app.row(LABELS)).toHaveCount(0);
+    await expect(app.row(TILES)).toHaveCount(0);
     await expect
       .poll(async () => {
         const { states } = await app.saved();

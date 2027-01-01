@@ -23,6 +23,11 @@ export function reword(undo, text) {
   if (undoLast === undo) $('toast').firstChild?.replaceWith(text);
 }
 
+/** Adds a sentence to a message, if it is still there. @param {() => void} undo The one it came with. @param {string} text */
+export function addTo(undo, text) {
+  if (undoLast === undo) $('toast').firstChild?.after(`. ${text}`);
+}
+
 export function undoIt() {
   const undo = undoLast;
   clear();

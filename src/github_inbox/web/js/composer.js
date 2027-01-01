@@ -6,7 +6,7 @@
  *
  * @import {Item, Move} from './types.js'
  */
-import { openNext, openThread } from './actions.js';
+import { openNext, openThread, watchSection } from './actions.js';
 import { $, focusOn, h } from './dom.js';
 import { openCloseMenu } from './menus.js';
 import {
@@ -37,7 +37,7 @@ const box = h('textarea', {
 const progress = h('span', { class: 'progress' });
 const undo = h(
   'button',
-  { type: 'button', class: 'btn', onclick: () => takeBack(state.openId) },
+  { type: 'button', class: 'btn', onclick: () => undoReply(state.openId) },
   'Undo',
 );
 const moveButton = h('button', {
@@ -48,18 +48,39 @@ const moveButton = h('button', {
 });
 const sendButton = h('button', { type: 'submit', class: 'btn main' }, 'Comment');
 
+/** The way back to a section that a reply finished, by thread. @type {Map<string, () => void>} */
+const waysBack = new Map();
+
+/** @param {string} id */
+function goBack(id) {
+  waysBack.get(id)?.();
+  waysBack.delete(id);
+}
+
+/** @param {string} id */
+const undoReply = (id) => takeBack(id, () => goBack(id));
+
 /** @param {Move} how */
 function send(how) {
   const id = state.openId;
   const ids = () => listed().map((thread) => thread.item.id);
   const order = ids();
+  const closes = how !== '' && how !== 'reopen';
+  const moveOn = watchSection([id]);
+  if (!isSent(replyTo(id))) waysBack.delete(id); // from an earlier reply
   let left = false;
-  sendReply(id, how, () => {
+  const undone = () => {
+    goBack(id);
     if (left && ids().includes(id)) openThread(id, 'step');
+  };
+  sendReply(id, how, undone, (undoIt) => {
+    left = closes && order.includes(id) && !ids().includes(id);
+    // a comment leaves the thread open, to go on reading
+    const moveBack = moveOn(undoIt, !left);
+    if (moveBack) waysBack.set(id, moveBack);
+    else if (left) openNext(order, [id]);
   });
-  left = how !== '' && order.includes(id) && !ids().includes(id);
   if (left) {
-    openNext(order, [id]);
     // not on the button, or the next press would close the next thread
     focusOn('details:title');
   }
