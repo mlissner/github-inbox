@@ -54,7 +54,7 @@ The inbox has three sections, and **All** shows them together:
 - **Your threads**: other activity in threads that you opened, joined or are assigned to.
 - **Watching**: everything else in your repositories.
 
-When you finish the last thread in a section, the page moves on to the next one that has something in it, and after the last to **All**. Undo brings you back. This happens only when you empty a section yourself, with Done, Snooze, Unsubscribe, a comment or by closing. A section isn't finished while the **PRs** or **Issues** filter hides threads in it, or while you search.
+When you finish the last thread in a section, the page moves on to the next one that has something in it, and after the last to **All**. If you had the finished thread open, the first one there opens. Undo brings you back. This happens only when you empty a section yourself, with Done, Snooze, Unsubscribe, a comment or by closing. A section isn't finished while the **PRs** or **Issues** filter hides threads in it, or while you search.
 
 The icon of the browser tab shows how many unread threads are in **Needs you**, up to 99+. It covers the whole inbox, whatever you have filtered or searched for, and keeps up while you are in another tab.
 

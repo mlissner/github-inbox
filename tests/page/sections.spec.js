@@ -49,22 +49,68 @@ test('sections with nothing in them are skipped', async ({ app }) => {
   await isAt(app, 'Watching');
 });
 
-test('from an open thread, by key, the next section starts with its list', async ({
+test('from an open thread, the first one of the next section opens', async ({
   app,
 }) => {
   await app.open({ threads: [labels, drift, north] });
   await app.opener(LABELS).click();
   await app.page.keyboard.press('e');
   await isAt(app, 'Your threads');
+  await isOpen(app, NORTH);
+  await expect(section(app, 'Your threads')).toContainText('1 unread');
+  await app.page.keyboard.press('e');
+  await isOpen(app, DRIFT);
+  await app.page.goBack();
+  await expect(app.details).toBeHidden();
+  await isAt(app, 'Your threads');
+});
+
+test('the button in the thread keeps the focus', async ({ app }) => {
+  await app.open({ threads: [labels, drift] });
+  await app.opener(LABELS).click();
+  const done = app.details.getByRole('button', { name: 'Done' });
+  await done.press('Enter');
+  await isOpen(app, DRIFT);
+  await expect(done).toBeFocused();
+});
+
+test('from the list, no thread opens, and a second key does nothing', async ({
+  app,
+}) => {
+  await app.open({ threads: [labels, drift, north] });
+  await app.opener(LABELS).focus();
+  await app.page.keyboard.press('e');
+  await isAt(app, 'Your threads');
   await expect(app.details).toBeHidden();
   await expect(app.list).toBeFocused();
   await expect(app.list).toHaveCSS('outline-style', 'none'); // no ring around it all
-  // nothing there is read, or done by a second press, before you choose it
   await app.page.keyboard.press('e');
   await expect(app.list.getByRole('listitem')).toHaveCount(2);
   await expect(section(app, 'Your threads')).toContainText('2 unread');
   await app.page.keyboard.press('j');
   await isOpen(app, NORTH);
+});
+
+test('where a thread would cover the list, the list shows', async ({ app }) => {
+  await app.page.setViewportSize({ width: 390, height: 800 });
+  await app.open({ threads: [labels, drift] });
+  await app.opener(LABELS).click();
+  await app.details.getByRole('button', { name: 'Done' }).click();
+  await isAt(app, 'Your threads');
+  await expect(app.details).toBeHidden();
+  await undo(app);
+  await isOpen(app, LABELS);
+});
+
+test('undo leaves a thread open that you picked', async ({ app }) => {
+  await app.open({ threads: [labels, drift, north] });
+  await app.opener(LABELS).click();
+  await app.page.keyboard.press('e');
+  await isOpen(app, NORTH);
+  await app.opener(DRIFT).click();
+  await undo(app);
+  await isAt(app, 'Needs you');
+  await isOpen(app, DRIFT);
 });
 
 test('snooze, unsubscribe and several at once count too', async ({ app }) => {
@@ -107,8 +153,8 @@ test('closing the last one moves on, and undo returns to it', async ({ app }) =>
   await app.opener(TILES).click();
   await app.details.getByRole('button', { name: 'Close pull request' }).click();
   await isAt(app, 'Your threads');
-  await expect(app.details).toBeHidden();
-  await expect(app.list).toBeFocused();
+  await isOpen(app, NORTH);
+  await expect(app.details.locator('h2')).toBeFocused();
   await expect(app.message).toContainText('Closed. Now showing Your threads.');
   await undo(app);
   await isAt(app, 'Needs you');

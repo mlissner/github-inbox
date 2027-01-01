@@ -6,10 +6,10 @@
  */
 import { post } from './api.js';
 import { saveAction, saveRules, saveUndo } from './connection.js';
-import { $ } from './dom.js';
+import { $, focusOn } from './dom.js';
 import { saveKind } from './kinds.js';
 import { markAfter, UNMARKED } from './marks.js';
-import { nameOf, sectionAfter } from './sections.js';
+import { isIn, nameOf, sectionAfter } from './sections.js';
 import {
   listed,
   matching,
@@ -132,15 +132,25 @@ export function watchSection(ids) {
     if (!counts || !at(tab) || listed('').length) return undefined;
     const next = sectionAfter(tab, matching());
     const active = document.activeElement;
-    const stays = keepOpen && $('pane').contains(active);
+    const focus = active instanceof HTMLElement ? active : undefined;
+    const inPane = $('pane').contains(active);
+    // as within a section, where the next thread opens only if this one was open
+    const opens = openId && !keepOpen && besideList();
+    const first = opens ? matching().find((thread) => isIn(thread, next)) : undefined;
     // otherwise it would go to a row in the next section, and a key would act on that
-    if (!stays && active instanceof HTMLElement) active.blur();
+    if (!first && !(keepOpen && inPane)) focus?.blur();
     show({ repo, tab: next, openId: keepOpen ? state.openId : '' });
-    if (!stays) $('main').focus({ preventScroll: true });
+    if (first) {
+      openThread(first.item.id, 'next');
+      if (inPane) focusOn(focus?.dataset.focus ?? 'details:title');
+    } else if (!(keepOpen && inPane)) $('main').focus({ preventScroll: true });
     addTo(undo, `Now showing ${nameOf(next)}.`);
     return () => {
-      if (at(next))
-        show({ repo, tab, openId: state.openId || (keepOpen ? '' : openId) });
+      if (!at(next)) return;
+      // a thread that you opened yourself stays open
+      const own = state.openId !== first?.item.id ? state.openId : '';
+      show({ repo, tab, openId: own });
+      if (!own && !keepOpen && openId) openThread(openId, 'step');
     };
   };
 }
@@ -205,6 +215,9 @@ export function act(action, ids, { until = '', quiet = false } = {}) {
   else redraw();
 }
 
+/** Whether a thread opens beside the list, and doesn't cover it. */
+const besideList = () => !matchMedia('(max-width: 820px)').matches;
+
 /**
  * Goes on to the next thread in the list, or back to the list where only one fits.
  *
@@ -215,7 +228,7 @@ export function openNext(order, gone) {
   const at = order.indexOf(state.openId);
   const left = [...order.slice(at + 1), ...order.slice(0, Math.max(at, 0)).reverse()];
   const next = left.find((id) => !gone.includes(id));
-  if (next && !matchMedia('(max-width: 820px)').matches) openThread(next, 'next');
+  if (next && besideList()) openThread(next, 'next');
   else closeThread();
 }
 
