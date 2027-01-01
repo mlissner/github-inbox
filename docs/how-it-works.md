@@ -193,6 +193,12 @@ The reloader's own code stays as it was until you start the app again, so keep i
 
 The page asks the server for everything that changed since the version it has. The server holds that request until something does, so updates appear without polling. If the app restarts, the page notices and loads everything again.
 
+### The count on the tab's icon
+
+The icon shows how many unread threads need you. There is a file for each count in `web/icons`, and the page points its `<link rel="icon">` at the right one. Drawing them in the page instead would need `data:` or `blob:` images in the security policy, which would then allow them in comments too.
+
+The count is a badge in the corner, and the tray moves up a little to stay recognizable. Browsers show the icon 16 pixels wide, so the digits are fitted to whole pixels at that size. To change the look, edit `scripts/icons.mjs`, run `npm run icons`, and look at the result at that size.
+
 ### Back and forward
 
 Sections, folders, repositories, searches, rules and open threads are steps in the browser's history. After each drawing, `history.js` compares what is on the screen with the entry the browser is at, and `places.js` decides what the difference means:

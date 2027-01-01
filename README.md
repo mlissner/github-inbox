@@ -54,6 +54,8 @@ The inbox has three sections, and **All** shows them together:
 - **Your threads**: other activity in threads that you opened, joined or are assigned to.
 - **Watching**: everything else in your repositories.
 
+The icon of the browser tab shows how many unread threads are in **Needs you**, up to 99+. It covers the whole inbox, whatever you have filtered or searched for, and keeps up while you are in another tab.
+
 **PRs** and **Issues**, above the list, show only pull requests or only issues. **Other** has the rest, such as releases, discussions and workflow runs, and is there when you have any. The filter works together with the sections, repositories, folders and search. The unread counts of the sections follow it, and those in the sidebar don't. When it hides threads, a line below the list says how many. The page remembers your choice in that browser.
 
 An open thread shows its description and the activity of the last 14 days. If there are older comments, a line at their place says how many. Click it to read them there. This doesn't use up any of your GitHub request limit.

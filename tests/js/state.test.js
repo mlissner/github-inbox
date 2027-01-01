@@ -7,6 +7,7 @@ import {
   hiddenByFilter,
   listed,
   matching,
+  needingYou,
   state,
   takeIn,
 } from '../../src/github_inbox/web/js/state.js';
@@ -195,4 +196,19 @@ test('a reply that is newer here stays', () => {
   assert.equal(takeIn(update({ replies: theirs }), unsent).list, false);
   takeIn(update({}), SENT);
   assert.equal(state.replies.size, 0, 'sent or deleted');
+});
+
+test('what needs you is counted while unread, whatever the list shows', () => {
+  assert.equal(needingYou(), 2);
+  Object.assign(state, {
+    view: 'done',
+    repo: 'acme/compass',
+    query: 'x',
+    kind: 'pull',
+  });
+  assert.equal(needingYou(), 2);
+  takeIn(update({ states: { [ONE]: MINE } }), SENT);
+  assert.equal(needingYou(), 1);
+  takeIn(update({ states: { [TWO]: mark({ read_until: NOW }) } }), SENT);
+  assert.equal(needingYou(), 0);
 });
