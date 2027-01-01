@@ -29,6 +29,13 @@ const NOTHING = Object.freeze({
 const unsaved = new Set();
 /** The server's version of each reply that this page changed. @type {Map<string, number>} */
 const savedAs = new Map();
+/**
+ * Replies that wait until earlier changes have reached the server, and how to send each
+ * without waiting. `all`: it is the whole reply, and not a closing that joins a comment.
+ *
+ * @type {Map<string, {deliver: () => Promise<Replied>, all: boolean}>}
+ */
+const queued = new Map();
 /** @type {ReturnType<typeof setTimeout> | undefined} */
 let timer;
 
@@ -124,7 +131,8 @@ async function saveDraft(id) {
 }
 
 /** The page is closing: there is no time to wait for other changes. */
-export function saveDraftsNow() {
+export function saveNow() {
+  for (const { deliver } of [...queued.values()]) deliver().catch(() => {});
   for (const id of unsaved)
     post('draft', draftOf(id), { keepalive: true }).catch(() => {});
 }
@@ -166,6 +174,7 @@ export async function sendReply(id, move, onUndone, onShown) {
   const old = replyTo(id);
   const joins = isSent(old);
   const text = joins ? '' : inBox(old);
+  const along = joins && queued.has(id); // the comment hasn't left yet and takes this along
   if (!item || !(text.trim() || move) || (joins && !(move && canStillMove(old))))
     return;
   const closes = move !== '' && move !== 'reopen';
@@ -191,12 +200,23 @@ export async function sendReply(id, move, onUndone, onShown) {
     if (!before) onShown(undo);
   }, SHOW_AFTER);
 
-  try {
+  if (along) return;
+  /** @type {Promise<Replied> | undefined} */
+  let answered;
+  // once only, even if the page was closing and then came back
+  const deliver = () => {
+    if (queued.get(id) === entry) queued.delete(id);
     const keepalive = text.length < KEEPALIVE;
-    /** @type {Replied} */
-    const answer = await inOrder(() =>
-      post('reply', { id, text, move }, { keepalive }),
+    answered ??= post('reply', { id, text, move: replyTo(id).move }, { keepalive });
+    return answered;
+  };
+  const entry = { deliver, all: !joins };
+  queued.set(id, entry);
+  try {
+    const answer = await inOrder(async () =>
+      answered || queued.get(id) === entry ? deliver() : null,
     );
+    if (!answer) return; // undone before it left
     const { next } = replyTo(id);
     accept(id, answer);
     if (next !== replyTo(id).next) write(id, next); // typed in the meantime
@@ -206,20 +226,31 @@ export async function sendReply(id, move, onUndone, onShown) {
     if (joins) {
       change(id, { move: '' }); // the comment had already reached the app
       say(problem);
-    } else {
-      /** @type {Partial<Reply>} */
-      const back = { move: '', stage: 'draft' };
-      const all = inBox({ ...replyTo(id), ...back });
-      change(id, { ...back, text: all, next: '', problem });
-    }
+    } else backToDraft(id, problem);
     // should the app have heard it after all, the answer to this will say so
     saveSoon(RETRY_AFTER);
   }
   refresh();
 }
 
+/** @param {string} id @param {string} [problem] */
+function backToDraft(id, problem = '') {
+  /** @type {Partial<Reply>} */
+  const back = { move: '', stage: 'draft' };
+  const text = inBox({ ...replyTo(id), ...back });
+  change(id, { ...back, text, next: '', problem });
+}
+
 /** @param {string} id @param {() => void} [onUndone] */
 export async function takeBack(id, onUndone) {
+  if (queued.get(id)?.all) {
+    queued.delete(id); // so it never leaves
+    backToDraft(id);
+    saveSoon(SAVE_AFTER);
+    refresh();
+    onUndone?.();
+    return;
+  }
   try {
     /** @type {Replied & {undone: boolean}} */
     const answer = await inOrder(() => post('unsend', { id }));

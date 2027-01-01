@@ -139,6 +139,8 @@ You can go on typing while a comment is on its way. That text is saved apart fro
 
 The page keeps the text box out of its redraws, so news from GitHub doesn't disturb your typing. It sends the draft to the server half a second after you stop typing, and when you leave the page.
 
+What you do reaches the server in order, one change after the other. A reply that still waits for its turn when you leave the page is sent at once, or it would be lost. If you undo it before its turn, it never leaves the page.
+
 ### Suggesting whom to mention
 
 Typing `@` lists the people in the thread first, from what the page already has. The others come from `GET /api/people`, which makes the app ask GitHub at the first `@` in a repository. `people.py` then keeps the answer in memory for a day, so a day of writing in one repository takes two or three requests:
