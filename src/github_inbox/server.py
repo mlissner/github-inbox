@@ -23,6 +23,7 @@ from importlib.resources.abc import Traversable
 from typing import Any, override
 from urllib.parse import SplitResult, parse_qs, urlsplit
 
+from . import badge
 from .access import Access
 from .engine import Engine, UnknownRepository
 from .github import GitHubError
@@ -316,7 +317,11 @@ def listen(port: int) -> socket.socket:
 
 
 def web_files() -> dict[str, Page]:
-    return load_pages(files("github_inbox") / "web")
+    pages = load_pages(files("github_inbox") / "web")
+    plain, kind = pages["/icon.svg"]
+    for name, icon in badge.icons(plain.decode()).items():
+        pages[f"/{name}"] = icon.encode(), kind
+    return pages
 
 
 class Server(ThreadingHTTPServer):

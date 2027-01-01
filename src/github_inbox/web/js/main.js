@@ -19,6 +19,7 @@ import { offerUndo } from './replies.js';
 import { drawRules } from './rules-page.js';
 import { drawWith, redraw, rejudge, state } from './state.js';
 import { drawStatus, refreshTimes } from './status.js';
+import { drawTabIcon } from './tab-icon.js';
 import { say, setUpToast } from './toast.js';
 
 drawWith(({ details = true } = {}) => {
@@ -38,6 +39,7 @@ drawWith(({ details = true } = {}) => {
   $('main').style.scrollPaddingTop = `${$('top').offsetHeight + 12}px`;
   keepScroll();
   drawStatus();
+  drawTabIcon();
   record();
 });
 
@@ -103,7 +105,10 @@ setUpToast();
 setInterval(() => {
   if (!state.ready) return;
   if (rejudge()) redraw({ details: false });
-  else refreshTimes();
+  else {
+    refreshTimes();
+    drawTabIcon(); // again, if the app had stopped
+  }
 }, 30e3);
 
 listen((layout) => {

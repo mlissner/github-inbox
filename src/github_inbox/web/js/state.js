@@ -107,6 +107,11 @@ function withReply(item, mark, me, now) {
   return sent.shown ? afterReply(item, mark, reply, me, sent.at) : { item, mark };
 }
 
+/** How many unread threads need you, in the whole inbox. */
+export const needingYou = () =>
+  threads.filter(({ box, tab, unread }) => box === 'inbox' && tab === 'needs' && unread)
+    .length;
+
 /** The threads the filter, the repository and the search leave. */
 export function matching(kind = state.kind) {
   const words = state.query.toLowerCase().split(/\s+/).filter(Boolean);

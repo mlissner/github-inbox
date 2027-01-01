@@ -24,6 +24,7 @@ GitHub's API
      │
  server.py   serves the page and its small API, to this computer only
      │       access.py decides who may use it
+     │       badge.py draws the tab's icon with a count on it
      │
  web/        the page: decides which items to show, where, and why
 ```
@@ -192,6 +193,12 @@ The reloader's own code stays as it was until you start the app again, so keep i
 ## The page
 
 The page asks the server for everything that changed since the version it has. The server holds that request until something does, so updates appear without polling. If the app restarts, the page notices and loads everything again.
+
+### The count on the tab's icon
+
+The icon shows how many unread threads need you. `badge.py` draws one for each count when the app starts, and the page points its `<link rel="icon">` at the right one. The page could draw them itself, but the security policy would then have to allow `data:` or `blob:` images, and that would hold for images in comments too.
+
+Browsers show the icon 16 pixels wide, so the digits are lines placed on whole pixels at that size. Text would depend on the fonts of each computer, and blur.
 
 ### Back and forward
 
