@@ -197,7 +197,7 @@ The page asks the server for everything that changed since the version it has. T
 
 The icon shows how many unread threads need you. There is a file for each count in `web/icons`, and the page points its `<link rel="icon">` at the right one. Drawing them in the page instead would need `data:` or `blob:` images in the security policy, which would then allow them in comments too.
 
-The count is a badge in the corner, and the tray moves up a little to stay recognizable. Browsers show the icon 16 pixels wide, so the digits are fitted to whole pixels at that size. To change the look, edit `scripts/icons.mjs`, run `npm run icons`, and look at the result at that size.
+The count is a badge in the corner, in front of the tray. Browsers show the icon 16 pixels wide, so the digits are fitted to whole pixels at that size. They are 9 pixels high, because 6 were too small to read. To change the look, edit `scripts/icons.mjs`, run `npm run icons`, and look at the result at that size.
 
 ### Back and forward
 
